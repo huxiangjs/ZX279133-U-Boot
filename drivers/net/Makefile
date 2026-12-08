@@ -115,3 +115,7 @@ obj-y += mscc_eswitch/
 obj-y += phy/
 obj-y += qe/
 obj-y += ti/
+obj-$(CONFIG_ZX279133_MDIO) += zx279133_mdio.o
+obj-$(CONFIG_ZX279133_GEPHY_ETH) += zx279133_eth.o zx279133_ppu_mcode.o
+obj-$(CONFIG_ZX279133_NPPT_TM) += zx279133_tm.o
+obj-$(CONFIG_ZX279133_2500B_ETH) += zx279133_2500b.o

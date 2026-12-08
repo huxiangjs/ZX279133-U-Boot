@@ -1124,6 +1124,42 @@ source "drivers/net/phy/Kconfig"
 source "drivers/net/pfe_eth/Kconfig"
 source "drivers/net/fsl-mc/Kconfig"
 
+
+config ZX279133_MDIO
+	bool "ZTE ZX279133 MDIO interface support"
+	depends on DM_MDIO
+	help
+	  This driver supports the MDIO bus controllers of the ZTE (Sanechips)
+	  ZX279133 SoC.  MDIO0 (0x14f01000) reaches the built-in 1000BASE-X
+	  PHYs; it implements Clause-22 read/write.
+
+config ZX279133_GEPHY_ETH
+	bool "ZTE ZX279133 built-in GEPHY (GE) Ethernet"
+	depends on DM_ETH && ZX279133_MDIO
+	help
+	  This driver supports the four built-in 1000BASE-X (SGMII) GE ports of
+	  the ZTE ZX279133 SoC.  Each port is an SMAC in the NPPT packet block
+	  paired with a built-in GEPHY transceiver on MDIO0 (clause-22 0x0a-0x0d).
+
+config ZX279133_2500B_ETH
+	bool "ZTE ZX279133 2.5G WAN Ethernet (XMAC0)"
+	depends on DM_ETH && ZX279133_MDIO
+	help
+	  This driver supports the 2.5GBASE-X WAN port (XMAC0, user port 1) of
+	  the ZTE ZX279133 SoC.  The port runs through the XMAC0 block
+	  (0x19140000), the built-in uni-serdes (0x16100000) and the XPCS0
+	  (0x1a000000), ending in the external RTL8221B serdes PHY.  It provides
+	  the SoC-side bring-up, the TX->RX PCS loopback for local verification,
+	  and clause-22 detection of the external PHY.
+
+config ZX279133_NPPT_TM
+	bool
+	default y if ZX279133_GEPHY_ETH || ZX279133_2500B_ETH
+	help
+	  The NPPT traffic-manager (egress-side) global configuration shared by
+	  the GE and the 2.5G data paths: the queue manager, the per-queue buffer
+	  thresholds, the output schedulers, the output-port FIFOs and the SOPC.
+
 endif # NETDEVICES
 
 endmenu
