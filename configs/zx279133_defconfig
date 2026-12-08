@@ -65,8 +65,16 @@ CONFIG_PINCTRL_ZX279133=y
 # SoC).  CONFIG_WDT implies CONFIG_WATCHDOG, but the feed service is a
 # no-op here: it only runs once U-Boot has started a watchdog device
 # (gd->watchdog_dev), which the passive driver deliberately never does.
+#
+# WATCHDOG_AUTOSTART defaults to y in newer U-Boot (the wdt uclass
+# starts and cyclically services every WDT device at boot); that
+# contradicts the passive design (the 2021.01 layer never re-arms the
+# watchdogs after the boot0 hook / first-stage stop), so disable it —
+# the uclass then prints "WDT: Not starting ..." and leaves the
+# hardware stopped.
 CONFIG_WDT=y
 CONFIG_WDT_ZX279133=y
+# CONFIG_WATCHDOG_AUTOSTART is not set
 
 # Board LEDs: the vendor's "zxic,zx-leds" containers (one per board
 # variant).  The container driver (LED_ZX279133) VID-matches and creates
