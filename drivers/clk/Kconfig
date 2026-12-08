@@ -295,4 +295,14 @@ source "drivers/clk/ti/Kconfig"
 source "drivers/clk/thead/Kconfig"
 source "drivers/clk/uniphier/Kconfig"
 
+
+config CLK_ZX279133
+	bool "ZTE ZX279133 LSP clock controllers"
+	depends on CLK
+	help
+	  Support for the ZX279133 LSP0/LSP1 clock-control blocks (MDIO,
+	  WDT, efuse, PWM, UART, SPIFC gates and dividers; vendor DTB
+	  "zxic,lsp-clock" / "zte,lsp1_crm").  Consumers reference the
+	  clocks through the standard DT "clocks"/"clock-names" mechanism.
+
 endmenu

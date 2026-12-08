@@ -771,4 +771,14 @@ config MPFS_GPIO
 	help
 	  Enable to support the GPIO driver on Polarfire SoC
 
+
+config ZX_GPIO
+	bool "ZTE ZX279133 GPIO controller"
+	depends on DM_GPIO
+	help
+	  Support for the five 16-line GPIO banks of the ZTE ZX279133
+	  (0x10d10000 + bank * 0x40, vendor DTB "zte,zx-gpio").  The DTS
+	  lists the banks in address order so U-Boot's global GPIO
+	  numbering coincides with the vendor (bank << 4) | line encoding.
+
 endif

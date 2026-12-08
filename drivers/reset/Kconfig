@@ -280,4 +280,13 @@ config RESET_RZG2L_USBPHY_CTRL
 	  SoC.
 
 source "drivers/reset/stm32/Kconfig"
+
+config RESET_ZX279133
+	bool "ZTE ZX279133 reset controllers"
+	depends on DM_RESET
+	help
+	  Support for the ZX279133 top-level (toprst) and peripheral local
+	  (localrst) reset controllers (vendor DTB "zte,zx296718-reset").
+	  Reset ID n = bit n of the block's control register.
+
 endmenu

@@ -446,4 +446,15 @@ source "drivers/pinctrl/tegra/Kconfig"
 source "drivers/pinctrl/uniphier/Kconfig"
 source "drivers/pinctrl/starfive/Kconfig"
 
+
+config PINCTRL_ZX279133
+	bool "ZTE ZX279133 pin controller"
+	depends on DM
+	help
+	  Support for the ZX279133 pin controller (70 pins over six mux
+	  registers, vendor DTB "zte,zx-pinctrl").  Provides the gpio /
+	  spifc / pwm functions plus the vendor-private mdio / mdio-clr /
+	  wan bring-up muxes, selected through the standard DT state
+	  mechanism (pinctrl-names / pinctrl-N + state subnodes).
+
 endmenu

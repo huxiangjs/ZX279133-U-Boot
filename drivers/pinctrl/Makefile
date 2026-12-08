@@ -43,3 +43,4 @@ obj-$(CONFIG_$(PHASE_)PINCTRL_TEGRA)	+= tegra/
 obj-$(CONFIG_PINCTRL_TH1520)		+= pinctrl-th1520.o
 obj-$(CONFIG_PINCTRL_UNIPHIER)		+= uniphier/
 obj-$(CONFIG_$(PHASE_)PINCTRL_ZYNQMP)	+= pinctrl-zynqmp.o
+obj-$(CONFIG_PINCTRL_ZX279133)	+= pinctrl-zx279133.o

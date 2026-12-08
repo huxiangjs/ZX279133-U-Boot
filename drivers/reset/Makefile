@@ -41,3 +41,4 @@ obj-$(CONFIG_CLK_SPACEMIT_K1) += spacemit/
 
 obj-$(CONFIG_ARCH_STM32) += stm32/
 obj-$(CONFIG_ARCH_STM32MP) += stm32/
+obj-$(CONFIG_RESET_ZX279133) += reset_zx279133.o
