@@ -189,6 +189,69 @@ static const struct spinand_fact_otp_ops f50l1g41lb_fact_otp_ops = {
 	.read = spinand_fact_otp_read,
 };
 
+/*
+ * F50L2G41LB / F50L2G41KA (vendor U-Boot table entries, Esmt F50L
+ * 2Gb family under the shared GigaDevice 0xc8 JECDEC ID).
+ *
+ * 64-byte OOB with on-die ECC only: the chip handles correction
+ * itself, so no software ECC bytes are reserved — the whole OOB is
+ * free.  Die selection of the two-die LB variant is the 0xc2 command
+ * carrying the die number as a single data byte.
+ *
+ * The vendor table identifies these chips by a single device-ID byte
+ * (0x0a / 0x41); its READ_ID sequence leaves the manufacturer byte at
+ * id[1] (same layout as the GD5F2GM7 series), which the generic
+ * framework expresses as SPINAND_READID_METHOD_OPCODE_DUMMY.  Not
+ * board-verified: no F50L2G41 chip is present on the ZX279133
+ * reference board.
+ */
+static int f50l2g41_ooblayout_ecc(struct mtd_info *mtd, int section,
+				  struct mtd_oob_region *region)
+{
+	if (section)
+		return -ERANGE;
+
+	region->offset = 0;
+	region->length = 0;
+
+	return 0;
+}
+
+static int f50l2g41_ooblayout_free(struct mtd_info *mtd, int section,
+				   struct mtd_oob_region *region)
+{
+	if (section)
+		return -ERANGE;
+
+	region->offset = 0;
+	region->length = mtd->oobsize;
+
+	return 0;
+}
+
+static const struct mtd_ooblayout_ops f50l2g41_ooblayout = {
+	.ecc = f50l2g41_ooblayout_ecc,
+	.rfree = f50l2g41_ooblayout_free,
+};
+
+static int f50l2g41_select_target(struct spinand_device *spinand,
+				  unsigned int target)
+{
+	struct spi_mem_op op = SPI_MEM_OP(SPI_MEM_OP_CMD(0xc2, 1),
+					  SPI_MEM_OP_NO_ADDR,
+					  SPI_MEM_OP_NO_DUMMY,
+					  SPI_MEM_OP_DATA_OUT(1,
+							spinand->scratchbuf,
+							1));
+
+	if (target > 1)
+		return -EINVAL;
+
+	*spinand->scratchbuf = target;
+
+	return spi_mem_exec_op(spinand->slave, &op);
+}
+
 static const struct spinand_info esmt_c8_spinand_table[] = {
 	SPINAND_INFO("F50L1G41LB",
 		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_ADDR, 0x01, 0x7f,
@@ -224,6 +287,30 @@ static const struct spinand_info esmt_c8_spinand_table[] = {
 					      &update_cache_variants),
 		     0,
 		     SPINAND_ECCINFO(&f50l1g41lb_ooblayout, NULL)),
+	/*
+	 * Esmt F50L 2Gb, two 128 MiB dies: die selection is done with
+	 * the 0xc2 command carrying the die number as a single data byte.
+	 */
+	SPINAND_INFO("F50L2G41LB",
+		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x0a),
+		     NAND_MEMORG(1, 2048, 64, 64, 1024, 20, 1, 1, 2),
+		     NAND_ECCREQ(1, 512),
+		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+					      &write_cache_variants,
+					      &update_cache_variants),
+		     0,
+		     SPINAND_ECCINFO(&f50l2g41_ooblayout, NULL),
+		     SPINAND_SELECT_TARGET(f50l2g41_select_target)),
+	/* Esmt F50L 2Gb, single die, 128-byte OOB */
+	SPINAND_INFO("F50L2G41KA",
+		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x41),
+		     NAND_MEMORG(1, 2048, 128, 64, 2048, 40, 1, 1, 1),
+		     NAND_ECCREQ(8, 512),
+		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+					      &write_cache_variants,
+					      &update_cache_variants),
+		     0,
+		     SPINAND_ECCINFO(&f50l2g41_ooblayout, NULL)),
 };
 
 static const struct spinand_manufacturer_ops esmt_spinand_manuf_ops = {

@@ -18,9 +18,15 @@ unsigned int nand_page_size(void);
 
 int nand_mtd_to_devnum(struct mtd_info *mtd);
 
+/*
+ * Declared unconditionally: the SPI-NAND DM driver registers its MTD
+ * device through nand_register() so the legacy NAND commands see it,
+ * regardless of SYS_NAND_SELF_INIT.
+ */
+int nand_register(int devnum, struct mtd_info *mtd);
+
 #if CONFIG_IS_ENABLED(SYS_NAND_SELF_INIT)
 void board_nand_init(void);
-int nand_register(int devnum, struct mtd_info *mtd);
 void nand_unregister(struct mtd_info *mtd);
 #else
 struct nand_chip;

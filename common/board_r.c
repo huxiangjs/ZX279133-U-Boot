@@ -38,6 +38,7 @@
 #include <fdtdec.h>
 #include <init.h>
 #include <initcall.h>
+#include <mtd.h>
 #include <kgdb.h>
 #include <irq_func.h>
 #include <led.h>
@@ -392,6 +393,14 @@ static int initr_nand(void)
 {
 	puts("NAND:  ");
 	nand_init();
+#if defined(CONFIG_DM)
+	/*
+	 * DM: probe the MTD devices (SPI-NAND and friends).  Their probe
+	 * registers the device with the legacy NAND core as well (see
+	 * spinand_probe), so nand_size() below reports it.
+	 */
+	mtd_probe_devices();
+#endif
 	printf("%lu MiB\n", nand_size() / 1024);
 	return 0;
 }

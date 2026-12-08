@@ -539,9 +539,15 @@ static int part_sort_add(struct mtd_device *dev, struct part_info *part)
 
 		pi = list_entry(entry, struct part_info, link);
 
-		/* be compliant with kernel cmdline, allow only one partition at offset zero */
-		if ((new_pi->offset == pi->offset) && (pi->offset == 0)) {
-			printf("cannot add second partition at offset 0\n");
+		/*
+		 * The vendor mtdparts table intentionally overlaps
+		 * partitions at offset zero (e.g. "whole" = the full chip
+		 * and "boot" starting at 0), like the kernel cmdline allows.
+		 * Only reject an exact duplicate (same offset and size).
+		 */
+		if ((new_pi->offset == pi->offset) &&
+		    (new_pi->size == pi->size)) {
+			printf("cannot add duplicate partition\n");
 			return 1;
 		}
 

@@ -22,6 +22,7 @@
 #include <linux/spi/spi-mem.h>
 #else
 #include <errno.h>
+#include <nand.h>
 #include <watchdog.h>
 #include <spi.h>
 #include <spi-mem.h>
@@ -1226,6 +1227,7 @@ static const struct nand_ops spinand_ops = {
 static const struct spinand_manufacturer *spinand_manufacturers[] = {
 	&alliancememory_spinand_manufacturer,
 	&ato_spinand_manufacturer,
+	&dosilicon_spinand_manufacturer,
 	&esmt_c8_spinand_manufacturer,
 	&fmsh_spinand_manufacturer,
 	&foresee_spinand_manufacturer,
@@ -1235,6 +1237,7 @@ static const struct spinand_manufacturer *spinand_manufacturers[] = {
 	&paragon_spinand_manufacturer,
 	&skyhigh_spinand_manufacturer,
 	&toshiba_spinand_manufacturer,
+	&unim_spinand_manufacturer,
 	&winbond_spinand_manufacturer,
 	&xtx_spinand_manufacturer,
 };
@@ -1687,11 +1690,15 @@ static int spinand_probe(struct udevice *dev)
 #else
 	nand->mtd = mtd;
 	mtd->priv = nand;
+	int idx = spi_nand_idx++;
+	char *name;
+
 	mtd->dev = dev;
-	mtd->name = malloc(20);
-	if (!mtd->name)
+	name = malloc(20);
+	if (!name)
 		return -ENOMEM;
-	sprintf(mtd->name, "spi-nand%d", spi_nand_idx++);
+	sprintf(name, "spi-nand%d", idx);
+	mtd->name = name;
 	spinand->slave = slave;
 	spinand_set_ofnode(spinand, dev_ofnode(dev));
 #endif
@@ -1703,7 +1710,23 @@ static int spinand_probe(struct udevice *dev)
 #ifndef __UBOOT__
 	ret = mtd_device_register(mtd, NULL, 0);
 #else
-	ret = add_mtd_device(mtd);
+	/*
+	 * Register the device with the legacy NAND infrastructure as
+	 * well (nand_register() also adds the MTD device), so that
+	 * nand_size() and the nand commands see it.
+	 *
+	 * nand_register() re-points mtd->name at its static "nandN"
+	 * buffer.  That name is what the legacy mtdparts/mtdids
+	 * machinery (mtdparts_init -> mtd_device_validate ->
+	 * get_mtd_device_nm) requires; the "spi-nandN" string above is
+	 * only the mtd_id label used in the mtdids mapping
+	 * ("nand0=spi-nand0"), and mtdcore resolves the mtdparts prefix
+	 * through that alias.  Free the name allocated above.
+	 */
+	ret = nand_register(idx, mtd);
+	free(name);
+	if (ret)
+		goto err_spinand_cleanup;
 #endif
 	if (ret)
 		goto err_spinand_cleanup;
