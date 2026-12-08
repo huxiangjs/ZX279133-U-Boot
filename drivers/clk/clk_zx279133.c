@@ -200,10 +200,51 @@ static ulong zx_clk_get_rate(struct clk *clk)
 	return 0;
 }
 
+#if IS_ENABLED(CONFIG_CMD_CLK)
+/*
+ * zx_clk_dump() — the "clk dump" command hook.  Newer U-Boot (2026.10)
+ * turned cmd/clk.c's soc_clk_dump() into a *static* function (no longer
+ * an __weak symbol to override) and moved the per-controller dump onto
+ * the clk_ops .dump hook, which it calls once per probed CLK device.
+ * So instead of a global soc_clk_dump(), dump the CRM register state of
+ * every clock this controller instance manages (filtered by base_sel):
+ * the raw register, the gate bit and the divider field.  This shows the
+ * bring-up effect directly, e.g. mdio0_wclk gate=on div=39 (register
+ * 0x1381b) after the GEPHY bring-up enabled it.  Rate is not modelled
+ * (get_rate() returns 0), so the register view is the useful one.
+ */
+static void zx_clk_dump(struct udevice *dev)
+{
+	struct zx_clk_priv *priv = dev_get_priv(dev);
+	int i;
+
+	for (i = 0; i < ZX_CLK_COUNT; i++) {
+		const struct zx_clk_desc *d = &zx_clks[i];
+		u32 val;
+
+		if (d->base_sel != priv->base_sel)
+			continue;
+
+		val = readl(priv->base + d->reg_off);
+		printf("%-13s reg[%02x]  0x%08x  ", d->name, d->reg_off, val);
+		if (d->gate_bit != 0xff)
+			printf("gate=%s", (val & BIT(d->gate_bit)) ? "on" : "off");
+		if (d->div_shift != ZX_CLK_NO_DIV)
+			printf(" div=%u",
+			       (u32)((val >> d->div_shift) &
+				     GENMASK(d->div_width - 1, 0)));
+		printf("\n");
+	}
+}
+#endif
+
 static const struct clk_ops zx_clk_ops = {
 	.enable		= zx_clk_enable,
 	.disable	= zx_clk_disable,
 	.get_rate	= zx_clk_get_rate,
+#if IS_ENABLED(CONFIG_CMD_CLK)
+	.dump		= zx_clk_dump,
+#endif
 };
 
 static int zx_clk_ofdata_to_platdata(struct udevice *dev)
@@ -241,42 +282,3 @@ U_BOOT_DRIVER(zx_clk) = {
 	.of_to_plat = zx_clk_ofdata_to_platdata,
 	.priv_auto = sizeof(struct zx_clk_priv),
 };
-
-/*
- * soc_clk_dump() — the "clk dump" command hook (strong override of the
- * __weak default in cmd/clk.c).  The CLK uclass has no dedicated command
- * in this U-Boot, and the weak default only reports rate/enable_count
- * (rate is not modelled here — get_rate() returns 0), so instead dump
- * the CRM register state every clock the driver manages: the raw
- * register, the gate bit and the divider field.  This shows the
- * bring-up effect directly, e.g. mdio0_wclk gate=on div=39 (register
- * 0x1381b) after the GEPHY bring-up enabled it.
- */
-int soc_clk_dump(void)
-{
-	static const phys_addr_t zx_clk_bases[2] = {
-		0x10d00000UL,	/* LSP0 */
-		0x14f00000UL,	/* LSP1 */
-	};
-	int i;
-
-	printf("%-13s %-5s %-9s %-10s %s\n",
-	       "clock", "block", "reg", "raw", "gate/div");
-	for (i = 0; i < ZX_CLK_COUNT; i++) {
-		const struct zx_clk_desc *d = &zx_clks[i];
-		void __iomem *base = (void __iomem *)zx_clk_bases[d->base_sel];
-		u32 val = readl(base + d->reg_off);
-
-		printf("%-13s %-5s reg[%02x]  0x%08x  ",
-		       d->name, d->base_sel ? "LSP1" : "LSP0", d->reg_off, val);
-		if (d->gate_bit != 0xff)
-			printf("gate=%s", (val & BIT(d->gate_bit)) ? "on" : "off");
-		if (d->div_shift != ZX_CLK_NO_DIV)
-			printf(" div=%u",
-			       (u32)((val >> d->div_shift) &
-				     GENMASK(d->div_width - 1, 0)));
-		printf("\n");
-	}
-
-	return 0;
-}
