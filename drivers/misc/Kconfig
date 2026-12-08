@@ -719,4 +719,25 @@ config SPL_SOCFPGA_DT_REG
 	  Enable register setting from device tree. This also
 	  provides user a clean interface and all register settings are
 	  centralized in one place, device tree.
+
+config ZX279133_EFUSE
+	bool "ZTE ZX279133 eFuse controller"
+	depends on MISC
+	help
+	  The ZX279133 eFuse controller exposes a 0x80-byte OTP shadow of
+	  32-bit little-endian words (register base 0x14f11000).  U-Boot
+	  has no nvmem uclass, so this is a UCLASS_MISC diagnostic device
+	  exporting zx279133_efuse_read_buf() (consumed by the PVT driver's
+	  ttrim cell) plus the zx_efuse dump command.
+
+config ZX279133_PVT
+	bool "ZTE ZX279133 PVT sensor"
+	depends on MISC
+	help
+	  The ZX279133 process/voltage/temperature sensor (CLN22ULP) at
+	  0x10e70000: one-shot temperature and supply-voltage conversions.
+	  U-Boot has no hwmon framework, so this is a UCLASS_MISC diagnostic
+	  device with the zx_pvt command.  Requires ZX279133_EFUSE (the
+	  temperature trim code is an eFuse calibration cell).
+
 endmenu

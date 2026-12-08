@@ -806,4 +806,14 @@ config SYS_I2C_SPACEMIT_K1
 
 source "drivers/i2c/muxes/Kconfig"
 
+
+config ZX279133_I2C
+	bool "ZTE ZX279133 I2C controller"
+	depends on DM_I2C
+	help
+	  Support for the ZTE ZX279133 I2C controllers ("zte,zx-i2c",
+	  0x14f03000 / 0x14f04000).  The vendor U-Boot carried this driver
+	  but never instantiated it; the register layout was
+	  reverse-engineered from the vendor binary (see the driver header).
+
 endif

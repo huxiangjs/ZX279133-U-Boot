@@ -134,4 +134,14 @@ config PWM_TI_ECAP
 	  PWM driver support for the ECAP controller found on TI SOCs.
 
 endif
+
+config PWM_ZX279133
+	bool "Enable support for the ZTE ZX279133 PWM"
+	depends on DM_PWM
+	help
+	  This PWM is found on the ZTE ZX279133 SoC (4 channels, per-channel
+	  MODE/PERIOD/DUTY register blocks at 0x14f10000).  Ported from the
+	  mainline reference driver; U-Boot has no standard pwm command, so
+	  the driver also provides the zx_pwm diagnostic command.
+
 endmenu
