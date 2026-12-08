@@ -200,6 +200,9 @@ dtb-$(CONFIG_ARCH_UNIPHIER_PXS3) += \
 dtb-$(CONFIG_ARCH_UNIPHIER_SLD8) += \
 	uniphier-sld8-ref.dtb
 
+dtb-$(CONFIG_ARCH_ZX279133) += \
+	zx279133.dtb
+
 dtb-$(CONFIG_ARCH_ZYNQ) += \
 	bitmain-antminer-s9.dtb \
 	zynq-cc108.dtb \

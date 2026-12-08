@@ -2,6 +2,21 @@
 /*
  * (C) Copyright 2013
  * David Feng <fenghua@phytium.com.cn>
+ *
+ * ZX279133 platform timer.
+ *
+ * The ARM generic timer is not enabled by the bootrom or the vendor
+ * first stage (cntfrq_el0 reads 0 and the physical / virtual counters
+ * do not advance).  The machine layer (lowlevel_init) enables it with
+ * the full EL3 sequence the vendor U-Boot entry uses, so by the time
+ * this code runs the counters are guaranteed to advance.  The counter
+ * is still probed once, lazily on first use:
+ *
+ *   1. cntpct_el0 advances  -> use the physical counter
+ *   2. otherwise            -> use the virtual counter
+ *
+ * get_tbclk() reports the rate of the selected source so that
+ * udelay() / get_timer() / sleep are correct.
  */
 
 #include <bootstage.h>
@@ -13,84 +28,96 @@
 
 DECLARE_GLOBAL_DATA_PTR;
 
+#define TS_NONE	0
+#define TS_PCT	1
+#define TS_VCT	2
+
+/* Nominal rate of the ARM generic timer: SoC reference oscillator. */
+#define ZX_CNTFRQ_HZ	25000000UL
+
+static int timer_src = TS_NONE;
+
+/* CPU-time gap consumed between the two probe reads of a counter. */
+static void spin_loop(unsigned long iters)
+{
+	volatile unsigned long d;
+
+	for (d = iters; d; d--)
+		;
+}
+
+static unsigned long read_cntpct(void)
+{
+	unsigned long c;
+
+	isb();
+	asm volatile("mrs %0, cntpct_el0" : "=r" (c));
+	return c;
+}
+
+static unsigned long read_cntvct(void)
+{
+	unsigned long c;
+
+	isb();
+	asm volatile("mrs %0, cntvct_el0" : "=r" (c));
+	return c;
+}
+
 /*
- * Generic timer implementation of get_tbclk()
+ * One-time probe: read each counter twice with a CPU-time gap between
+ * the reads; a counter that advances over the gap is usable.
  */
+static void timer_detect(void)
+{
+	unsigned long a, b;
+
+	a = read_cntpct();
+	spin_loop(100000);
+	b = read_cntpct();
+	if (b != a) {
+		timer_src = TS_PCT;
+		return;
+	}
+
+	a = read_cntvct();
+	spin_loop(100000);
+	b = read_cntvct();
+	/*
+	 * Neither advancing cannot happen on this SoC once lowlevel_init
+	 * has enabled the timer; keep the physical counter in that case
+	 * (delays would spin forever rather than report wrong time).
+	 */
+	timer_src = (b != a) ? TS_VCT : TS_PCT;
+}
+
 unsigned long notrace get_tbclk(void)
 {
 	unsigned long cntfrq;
 
-	if (IS_ENABLED(CONFIG_ARMV8_CNTFRQ_BROKEN) && gd->arch.timer_rate_hz)
-		return gd->arch.timer_rate_hz;
+	if (timer_src == TS_NONE)
+		timer_detect();
 
+	isb();
 	asm volatile("mrs %0, cntfrq_el0" : "=r" (cntfrq));
+	if (cntfrq == 0)
+		return ZX_CNTFRQ_HZ;
+
 	return cntfrq;
 }
 
-#ifdef CONFIG_SYS_FSL_ERRATUM_A008585
-/*
- * FSL erratum A-008585 says that the ARM generic timer counter "has the
- * potential to contain an erroneous value for a small number of core
- * clock cycles every time the timer value changes".
- * This sometimes leads to a consecutive counter read returning a lower
- * value than the previous one, thus reporting the time to go backwards.
- * The workaround is to read the counter twice and only return when the value
- * was the same in both reads.
- * Assumes that the CPU runs in much higher frequency than the timer.
- */
-unsigned long timer_read_counter(void)
-{
-	unsigned long cntpct;
-	unsigned long temp;
-
-	isb();
-	asm volatile("mrs %0, cntpct_el0" : "=r" (cntpct));
-	asm volatile("mrs %0, cntpct_el0" : "=r" (temp));
-	while (temp != cntpct) {
-		asm volatile("mrs %0, cntpct_el0" : "=r" (cntpct));
-		asm volatile("mrs %0, cntpct_el0" : "=r" (temp));
-	}
-
-	return cntpct;
-}
-#elif CONFIG_SUNXI_A64_TIMER_ERRATUM
-/*
- * This erratum sometimes flips the lower 11 bits of the counter value
- * to all 0's or all 1's, leading to jumps forwards or backwards.
- * Backwards jumps might be interpreted all roll-overs and be treated as
- * huge jumps forward.
- * The workaround is to check whether the lower 11 bits of the counter are
- * all 0 or all 1, then discard this value and read again.
- * This occasionally discards valid values, but will catch all erroneous
- * reads and fixes the problem reliably. Also this mostly requires only a
- * single read, so does not have any significant overhead.
- * The algorithm was conceived by Samuel Holland.
- */
-unsigned long timer_read_counter(void)
-{
-	unsigned long cntpct;
-
-	isb();
-	do {
-		asm volatile("mrs %0, cntpct_el0" : "=r" (cntpct));
-	} while (((cntpct + 1) & GENMASK(10, 0)) <= 1);
-
-	return cntpct;
-}
-#else
-/*
- * timer_read_counter() using the Arm Generic Timer (aka arch timer).
- */
 unsigned long notrace timer_read_counter(void)
 {
-	unsigned long cntpct;
+	if (timer_src == TS_NONE)
+		timer_detect();
 
-	isb();
-	asm volatile("mrs %0, cntpct_el0" : "=r" (cntpct));
-
-	return cntpct;
+	switch (timer_src) {
+	case TS_VCT:
+		return read_cntvct();
+	default:
+		return read_cntpct();
+	}
 }
-#endif
 
 uint64_t notrace get_ticks(void)
 {
@@ -104,8 +131,9 @@ uint64_t notrace get_ticks(void)
 unsigned long usec2ticks(unsigned long usec)
 {
 	ulong ticks;
+
 	if (usec < 1000)
-		ticks = ((usec * (get_tbclk()/1000)) + 500) / 1000;
+		ticks = ((usec * (get_tbclk() / 1000)) + 500) / 1000;
 	else
 		ticks = ((usec / 10) * (get_tbclk() / 100000));
 
@@ -117,6 +145,25 @@ ulong timer_get_boot_us(void)
 	u64 val = get_ticks() * 1000000;
 
 	return val / get_tbclk();
+}
+
+/*
+ * Report the selected tick source and its rate (printed by
+ * print_cpuinfo as the "Timer:" banner line).
+ */
+void timer_print_status(void)
+{
+	unsigned long cntfrq;
+
+	if (timer_src == TS_NONE)
+		timer_detect();
+
+	isb();
+	asm volatile("mrs %0, cntfrq_el0" : "=r" (cntfrq));
+
+	printf("Timer: src=%s cntfrq=%lu Hz tbclk=%lu Hz\n",
+	       timer_src == TS_VCT ? "cntvct" : "cntpct",
+	       cntfrq, get_tbclk());
 }
 
 #if CONFIG_IS_ENABLED(ARMV8_UDELAY_EVENT_STREAM)

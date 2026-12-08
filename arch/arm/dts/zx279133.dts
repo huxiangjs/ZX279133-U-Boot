@@ -1,0 +1,866 @@
+/dts-v1/;
+
+#include <dt-bindings/clock/zte,zx279133-lsp.h>
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	model = "ZTE ZX279133";
+	compatible = "zte,zx279133";
+
+	aliases {
+		serial0 = &uart0;
+		spi0 = &spifc;
+		nand0 = &flash;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+	};
+
+	/*
+	 * Board-family variants (vendor U-Boot DTB analysis — RE_findings.md
+	 * §15).  The vendor firmware is one image for the whole family: it
+	 * reads a board VID, matches it against board_info_id below, and
+	 * takes the board-specific properties from the matched node.
+	 *
+	 * VID provenance: the vendor reads a "ZXICVID" provisioning header
+	 * from the "others" partition (offset 0x580000, absolute NAND
+	 * 0x4780000); that area is erased on this board, so default-vid
+	 * carries the fallback.  The board VID is 5 (vendor boot
+	 * log: "vid is [5]", "get board_info_id by fdt,the phy_id is 0x5").
+	 *
+	 * phy-reset uses the vendor global GPIO encoding (bank << 4) | line,
+	 * 16 lines per bank (gpio banks every 0x40 bytes from 0x10d10000):
+	 * 0x28 = bank 2 (0x10d10080), line 8 — the external PHY reset.
+	 * outerphy_desc_mode = <mode mdio-addr ?>; the RTL8226/8221B sits
+	 * at MDIO1 clause-22 address 5, matching the driver's probe.
+	 */
+	board-info {
+		compatible = "zxic,zx-board-family";
+		default-vid = <5>;	/* TDY0A V1.0 */
+
+		/* TDY09 V1.0 (no outer PHY, WiFi power control) */
+		board@0 {
+			board_info_id = <0x00>;
+			board_info_name = "TDY09 V1.0";
+			sky_ponmode = <0x40>;
+			ge = <0x01>;
+			slic-reset = <0x06>;
+			wifi-power-ctr = <0x01>;
+			usb-power-ctr = <0x25>;
+			port_info = <0x00 0x04 0x00 0x04 0x01 0x02 0x02 0x00
+				     0x00 0x01 0x00 0x00 0x00 0x01 0x00>;
+			enet_info = <0x00 0x01 0x00 0x01 0x01 0x00 0x00 0x01
+				     0x00 0x01 0x01 0x01 0x00 0x01 0x00 0x01
+				     0x01 0x02 0x00 0x01 0x00 0x01 0x01 0x03>;
+		};
+
+		/* TDY09 V1.0 variant (EPON-class PON mode, no power ctrls) */
+		board@1 {
+			board_info_id = <0x01>;
+			board_info_name = "TDY09 V1.0";
+			sky_ponmode = <0x10>;
+			ge = <0x01>;
+			slic-reset = <0x06>;
+			port_info = <0x00 0x04 0x00 0x04 0x01 0x02 0x02 0x00
+				     0x00 0x01 0x00 0x00 0x00 0x01 0x00>;
+			enet_info = <0x00 0x01 0x00 0x01 0x01 0x00 0x00 0x01
+				     0x00 0x01 0x01 0x01 0x00 0x01 0x00 0x01
+				     0x01 0x02 0x00 0x01 0x00 0x01 0x01 0x03>;
+		};
+
+		/* TDY09 V1.0 with RTL8226 outer PHY (WiFi power control) */
+		board@2 {
+			board_info_id = <0x02>;
+			board_info_name = "TDY09 V1.0";
+			sky_ponmode = <0x40>;
+			ge = <0x01>;
+			slic-reset = <0x06>;
+			phy-reset = <0x28>;
+			wifi-power-ctr = <0x01>;
+			usb-power-ctr = <0x25>;
+			outerphy_desc_mode = <0x00 0x05 0x00>;
+			outerphy_desc_name = "phy_RTL8226";
+			port_info = <0x00 0x03 0x00 0x04 0x01 0x02 0x02 0x01
+				     0x00 0x01 0x00 0x00 0x00 0x01 0x00>;
+			enet_info = <0x00 0x01 0x08 0x01 0x01 0x04 0x00 0x01
+				     0x00 0x01 0x01 0x01 0x00 0x01 0x00 0x01
+				     0x01 0x02 0x00 0x01 0x00 0x01 0x01 0x03>;
+		};
+
+		/* TDY0A V1.0 (no outer PHY) */
+		board@4 {
+			board_info_id = <0x04>;
+			board_info_name = "TDY0A V1.0";
+			sky_ponmode = <0x40>;
+			ge = <0x01>;
+			slic-reset = <0x06>;
+			usb-power-ctr = <0x25>;
+			port_info = <0x00 0x04 0x00 0x04 0x01 0x02 0x00 0x00
+				     0x00 0x01 0x00 0x00 0x00 0x01 0x00>;
+			enet_info = <0x00 0x01 0x00 0x01 0x01 0x00 0x00 0x01
+				     0x00 0x01 0x01 0x01 0x00 0x01 0x00 0x01
+				     0x01 0x02 0x00 0x01 0x00 0x01 0x01 0x03>;
+		};
+
+		/*
+		 * TDY0A V1.0 with RTL8226 outer PHY — ★ this board
+		 * (3x built-in GEPHY 1000M + RTL8221B/8226 2.5G
+		 * WAN; VID 5 per the vendor boot log).
+		 */
+		board@5 {
+			board_info_id = <0x05>;
+			board_info_name = "TDY0A V1.0";
+			sky_ponmode = <0x40>;
+			ge = <0x01>;
+			slic-reset = <0x06>;
+			phy-reset = <0x28>;
+			usb-power-ctr = <0x25>;
+			outerphy_desc_mode = <0x00 0x05 0x00>;
+			outerphy_desc_name = "phy_RTL8226";
+			port_info = <0x00 0x03 0x00 0x04 0x01 0x02 0x00 0x01
+				     0x00 0x01 0x00 0x00 0x00 0x01 0x00>;
+			enet_info = <0x00 0x01 0x08 0x01 0x01 0x04 0x00 0x01
+				     0x00 0x01 0x01 0x01 0x00 0x01 0x00 0x01
+				     0x01 0x02 0x00 0x01 0x00 0x01 0x01 0x03>;
+		};
+
+		/* TFY01 placeholder (vendor stub: id only) */
+		board@7 {
+			board_info_id = <0x07>;
+		};
+	};
+
+	memory@88000000 {
+		device_type = "memory";
+		reg = <0x0 0x88000000 0x0 0x20000000>;
+	};
+
+	/*
+	 * Clock controllers (LSP0/LSP1 CRM).  Consumers reference clocks
+	 * through "clocks"/"clock-names"; see drivers/clk/clk_zx279133.c
+	 * for the register layout and the clock IDs (dt-bindings header
+	 * above).
+	 */
+	lsp0_crm: lsp_crm@10d00000 {
+		compatible = "zxic,lsp-clock";
+		reg = <0x0 0x10d00000 0x0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	lsp1_crm: lsp_crm@14f00000 {
+		compatible = "zte,lsp1_crm";
+		reg = <0x0 0x14f00000 0x0 0x1000>;
+		#clock-cells = <1>;
+	};
+
+	/*
+	 * GPIO banks: five 16-line banks, listed in address order so
+	 * U-Boot's global GPIO numbering (gpio_renumber assigns
+	 * gpio_base = bank * gpio_count) coincides with the vendor's
+	 * global encoding (bank << 4) | line — the board-info "phy-reset"
+	 * values are vendor global numbers.
+	 */
+	gpio0: gpio@10d10000 {
+		compatible = "zte,zx-gpio";
+		reg = <0x0 0x10d10000 0x0 0x40>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	gpio1: gpio@10d10040 {
+		compatible = "zte,zx-gpio";
+		reg = <0x0 0x10d10040 0x0 0x40>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	gpio2: gpio@10d10080 {
+		compatible = "zte,zx-gpio";
+		reg = <0x0 0x10d10080 0x0 0x40>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	gpio3: gpio@10d100c0 {
+		compatible = "zte,zx-gpio";
+		reg = <0x0 0x10d100c0 0x0 0x40>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	gpio4: gpio@10d10100 {
+		compatible = "zte,zx-gpio";
+		reg = <0x0 0x10d10100 0x0 0x40>;
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <16>;
+	};
+
+	/*
+	 * Pin controller: 70 pins over six mux registers.  The state
+	 * subnodes below are selected by the consumers' pinctrl-names /
+	 * pinctrl-N properties; the functions and their per-pin mux
+	 * values live in drivers/pinctrl/pinctrl-zx279133.c (transcribed
+	 * from the mainline reference driver + the vendor DTB's
+	 * "pinctrl-zx,bank-range-*" / "pinctrl-zx,gpio-range" tables).
+	 */
+	pinctrl: pinctrl@10e20000 {
+		compatible = "zte,zx-pinctrl";
+		reg = <0x0 0x10e20000 0x0 0x1000>;
+
+		/* GEPHY bring-up step 1: MDIO line mux (MDIO0/MDIO1) */
+		gephy_pins: gephy-pins {
+			pins = "p2-0", "p2-1", "p2-10", "p2-11", "p2-12";
+			function = "mdio";
+		};
+
+		/* GEPHY bring-up step 4: secondary pin-mux clear */
+		gephy_clr_pins: gephy-clr-pins {
+			pins = "p4-2", "p4-3", "p4-4", "p4-5";
+			function = "mdio-clr";
+		};
+
+		/* 2.5G WAN egress mux (vendor WAN branch) */
+		wan_pins: wan-pins {
+			pins = "p3-0", "p3-1", "p3-2", "p3-3", "p3-4",
+			       "p3-5", "p2-11";
+			function = "wan";
+		};
+	};
+
+	/*
+	 * Reset controllers: toprst (top level) and localrst (peripheral
+	 * local resets).  Reset ID n = bit n of the block's control
+	 * register; 1 = deasserted.
+	 */
+	toprst: reset-controller@10e10060 {
+		compatible = "zte,zx296718-reset";
+		reg = <0x0 0x10e10060 0x0 0x4>;
+		#reset-cells = <1>;
+	};
+
+	localrst: reset-controller@10e10070 {
+		compatible = "zte,zx296718-reset";
+		reg = <0x0 0x10e10070 0x0 0x8>;
+		#reset-cells = <1>;
+	};
+
+	/*
+	 * Four LSP1 watchdog instances (vendor DTB "zte,lsp1-watchdog").
+	 * The driver is passive on probe: it stops each watchdog (the
+	 * first stage already did) and deliberately does not re-arm —
+	 * the countdown is inert on this SoC (RE_findings.md / AGENTS.md
+	 * "WDT verdict").  The vendor wdtclk / rst-mask / interrupts
+	 * properties are omitted: the driver consumes none of them (the
+	 * first stage configures the WDT clocks; U-Boot uses no WDT IRQ).
+	 */
+	wdt0: wdt@14f09000 {
+		compatible = "zte,lsp1-watchdog";
+		reg = <0x0 0x14f09000 0x0 0x1000>;
+		status = "okay";
+	};
+
+	wdt1: wdt@14f0a000 {
+		compatible = "zte,lsp1-watchdog";
+		reg = <0x0 0x14f0a000 0x0 0x1000>;
+		status = "okay";
+	};
+
+	wdt2: wdt@14f0b000 {
+		compatible = "zte,lsp1-watchdog";
+		reg = <0x0 0x14f0b000 0x0 0x1000>;
+		status = "okay";
+	};
+
+	wdt3: wdt@14f0c000 {
+		compatible = "zte,lsp1-watchdog";
+		reg = <0x0 0x14f0c000 0x0 0x1000>;
+		status = "okay";
+	};
+
+	/*
+	 * Board LEDs (vendor "zxic,zx-leds").  The vendor firmware is one
+	 * image for the whole board family, so the DTB carries three
+	 * containers — leds (VID 1), leds_2 (VID 2/0) and leds_5 (VID
+	 * 5/4, this board) — each listing the VIDs it applies to in
+	 * vid_list/sky_valied_vid.  The driver (drivers/led/led_zx279133.c)
+	 * matches the board VID and drives the matching container's LEDs
+	 * to their default-state; the non-matching containers stay idle.
+	 *
+	 * GPIO phandle map (vendor -> this DTS): 0x52=gpio0, 0x50=gpio1,
+	 * 0x15=gpio2, 0x51=gpio3, 0x4f=gpio4.  The gpios flag cell 0x01
+	 * is GPIO_ACTIVE_LOW.  The vendor's lan_led pin-mux (pmx property
+	 * + lan_led0-3 functions on p4-6..p4-9, pinctrl-0..3) is not
+	 * reproduced — the LEDs are driven as plain GPIOs; see
+	 * RE_findings.md section 16.D.  polar-value / led-id are vendor
+	 * metadata (polarity comes from the gpios flag) and are kept for
+	 * reference.
+	 */
+	leds {
+		compatible = "zxic,zx-leds";
+
+		led_lan0 {
+			polar-value = <0x01>;
+			led-id = <0x00>;
+			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan1 {
+			polar-value = <0x01>;
+			led-id = <0x01>;
+			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan2 {
+			polar-value = <0x01>;
+			led-id = <0x02>;
+			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan3 {
+			polar-value = <0x01>;
+			led-id = <0x03>;
+			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		vid_list {
+			sky_valied_vid = <0x01>;
+		};
+		led_phone1 {
+			led-id = <0x51>;
+			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_usb1 {
+			led-id = <0x34>;
+			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_usb2 {
+			led-id = <0x35>;
+			gpios = <&gpio2 6 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wan {
+			led-id = <0x04>;
+			gpios = <&gpio1 8 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_pon {
+			led-id = <0x07>;
+			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_los {
+			led-id = <0x08>;
+			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wlan {
+			led-id = <0x3b>;
+			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wps {
+			led-id = <0x3c>;
+			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_power {
+			led-id = <0x33>;
+			gpios = <&gpio0 10 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+		};
+	};
+
+	leds_2 {
+		compatible = "zxic,zx-leds";
+
+		led_lan0 {
+			polar-value = <0x01>;
+			led-id = <0x00>;
+			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan1 {
+			polar-value = <0x01>;
+			led-id = <0x01>;
+			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan2 {
+			polar-value = <0x01>;
+			led-id = <0x02>;
+			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan3 {
+			polar-value = <0x01>;
+			led-id = <0x03>;
+			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		vid_list {
+			sky_valied_vid = <0x02 0x00>;
+		};
+		led_phone1 {
+			led-id = <0x51>;
+			gpios = <&gpio1 10 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_usb2 {
+			led-id = <0x35>;
+			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_usb1 {
+			led-id = <0x34>;
+			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wan {
+			led-id = <0x04>;
+			gpios = <&gpio1 8 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_pon {
+			led-id = <0x07>;
+			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_los {
+			led-id = <0x08>;
+			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wlan {
+			led-id = <0x3b>;
+			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wps {
+			led-id = <0x3c>;
+			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_power {
+			led-id = <0x33>;
+			gpios = <&gpio0 10 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+		};
+	};
+
+	leds_5 {
+		compatible = "zxic,zx-leds";
+
+		led_lan0 {
+			polar-value = <0x01>;
+			led-id = <0x00>;
+			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan1 {
+			polar-value = <0x01>;
+			led-id = <0x01>;
+			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan2 {
+			polar-value = <0x01>;
+			led-id = <0x02>;
+			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_lan3 {
+			polar-value = <0x01>;
+			led-id = <0x03>;
+			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		vid_list {
+			sky_valied_vid = <0x05 0x04>;
+		};
+		led_phone1 {
+			led-id = <0x51>;
+			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_usb1 {
+			led-id = <0x34>;
+			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wan {
+			led-id = <0x04>;
+			gpios = <&gpio1 8 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_pon {
+			led-id = <0x07>;
+			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_los {
+			led-id = <0x08>;
+			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wlan {
+			led-id = <0x3b>;
+			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_wps {
+			led-id = <0x3c>;
+			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+		led_power {
+			led-id = <0x33>;
+			gpios = <&gpio0 10 GPIO_ACTIVE_LOW>;
+			default-state = "on";
+		};
+	};
+
+	uart0: serial@10d0d000 {
+		compatible = "zte,zx279133-uart", "arm,pl011", "arm,primecell";
+		reg = <0x0 0x10d0d000 0x0 0x1000>;
+		clock-frequency = <25000000>;
+		current-speed = <115200>;
+		status = "okay";
+	};
+
+	/*
+	 * The two additional on-chip UARTs (vendor DTB serial@10d0e000 /
+	 * serial@10d11000, same PL011-family IP).  The driver is DM
+	 * multi-instance (per-device priv), so they instantiate and bind
+	 * like the console; U-Boot only uses serial0 (stdout-path), the
+	 * rest stay idle.  Instantiated for completeness of the UART
+	 * inventory — the vendor carries them disabled.
+	 */
+	uart1: serial@10d0e000 {
+		compatible = "zte,zx279133-uart", "arm,pl011", "arm,primecell";
+		reg = <0x0 0x10d0e000 0x0 0x1000>;
+		clock-frequency = <25000000>;
+		current-speed = <115200>;
+		status = "okay";
+	};
+
+	uart2: serial@10d11000 {
+		compatible = "zte,zx279133-uart", "arm,pl011", "arm,primecell";
+		reg = <0x0 0x10d11000 0x0 0x1000>;
+		clock-frequency = <25000000>;
+		current-speed = <115200>;
+		status = "okay";
+	};
+
+	/*
+	 * MDIO0 reaches the four built-in 1000BASE-X (GEPHY) transceivers at
+	 * clause-22 addresses 0x0a-0x0d.  MDIO1 (0x14f02000) is the bus the
+	 * external 2.5G serdes PHY (RTL8221B) hangs off; the 2.5G driver
+	 * probes it for the PHY.
+	 */
+	mdio0: mdio@14f01000 {
+		compatible = "zte,zx279133-mdio";
+		reg = <0x0 0x14f01000 0x0 0x1000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/*
+		 * This instance carries the built-in GEPHYs; the driver
+		 * runs the board-level GEPHY bring-up in probe.
+		 */
+		zxic,gephy-bus;
+
+		/*
+		 * GEPHY bring-up pin mux: step 1 selects the MDIO line
+		 * functions, step 4 clears the secondary pin-mux bits.
+		 * Both writes are owned by this probe (the bring-up also
+		 * enables MDIO1's clocks — see below).
+		 */
+		pinctrl-names = "gephy", "gephy-clr";
+		pinctrl-0 = <&gephy_pins>;
+		pinctrl-1 = <&gephy_clr_pins>;
+
+		/*
+		 * MDIO0/MDIO1 clocks (LSP1 CRM).  The GEPHY bring-up
+		 * enables both buses; mdio0's probe owns it, so all four
+		 * references live here (mdio1 has no other consumer in
+		 * U-Boot).
+		 */
+		clocks = <&lsp1_crm ZX_CLK_MDIO0_PCLK>,
+			 <&lsp1_crm ZX_CLK_MDIO0_WCLK>,
+			 <&lsp1_crm ZX_CLK_MDIO1_PCLK>,
+			 <&lsp1_crm ZX_CLK_MDIO1_WCLK>;
+		clock-names = "mdio0_pclk", "mdio0_wclk",
+			      "mdio1_pclk", "mdio1_wclk";
+
+		phy@a {
+			reg = <0x0a>;
+			status = "okay";
+		};
+		phy@b {
+			reg = <0x0b>;
+			status = "okay";
+		};
+		phy@c {
+			reg = <0x0c>;
+			status = "okay";
+		};
+		phy@d {
+			reg = <0x0d>;
+			status = "okay";
+		};
+	};
+
+	/*
+	 * MDIO1: the external MDIO bus.  The external 2.5G serdes PHY
+	 * (RTL8221B) hangs off here; the 2.5G driver probes it.  The exact
+	 * clause-22 address is not documented for this board, so no fixed
+	 * phy child is declared - the driver scans the whole bus.
+	 */
+	mdio1: mdio@14f02000 {
+		compatible = "zte,zx279133-mdio";
+		reg = <0x0 0x14f02000 0x0 0x1000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+	};
+
+	/*
+	 * ZTE ZX279133 I2C controllers (vendor driver name "i2c_zx",
+	 * compatible "zte,zx-i2c").  The vendor U-Boot registered this
+	 * driver but never instantiated it (no consumer); the register
+	 * layout and transfer sequences were reverse-engineered from the
+	 * vendor binary into drivers/i2c/zx279133_i2c.c.  i2c0 is the
+	 * populated bus in the vendor DTB (clock-frequency 100 kHz, i2c0-pins
+	 * mux); i2c1 stays disabled.  The vendor "tx-pwrdown-gpio",
+	 * interrupts and resets properties have no effect in the vendor code
+	 * path and are not ported.
+	 */
+	i2c0: i2c@14f03000 {
+		compatible = "zte,zx-i2c";
+		reg = <0x0 0x14f03000 0x0 0x1000>;
+		clocks = <&lsp1_crm ZX_CLK_I2C0_PCLK>,
+			 <&lsp1_crm ZX_CLK_I2C0_WCLK>;
+		clock-names = "i2c_pclk", "i2c_wclk";
+		clock-frequency = <100000>;
+		status = "okay";
+	};
+
+	i2c1: i2c@14f04000 {
+		compatible = "zte,zx-i2c";
+		reg = <0x0 0x14f04000 0x0 0x1000>;
+		clocks = <&lsp1_crm ZX_CLK_I2C1_PCLK>,
+			 <&lsp1_crm ZX_CLK_I2C1_WCLK>;
+		clock-names = "i2c_pclk", "i2c_wclk";
+		clock-frequency = <100000>;
+		status = "disabled";
+	};
+
+	/*
+	 * ZTE ZX279133 PWM controller (vendor DTB "zte,zx-pwm",
+	 * #pwm-cells = <3>, consumer = kernel-side pwm-regulator for CPU
+	 * voltage; mainline port compatible "zte,zx279133-pwm").  4
+	 * channels, per-channel register block at 0x10 + ch * 0x10:
+	 * MODE (+0x0: divider [11:2], polarity bit1, enable bit0),
+	 * PERIOD (+0x4), DUTY (+0x8).  The PWM pins (p0-8/p0-9) are already
+	 * muxed by the first stage (pinmux status shows function 3), so no
+	 * pinctrl state is declared.  pwm_wclk has no divider in the vendor
+	 * clock tree (parent lsp1_100m); the driver uses a fixed 100 MHz
+	 * for the ns<->tick conversion (U-Boot's clk driver models no
+	 * rates).
+	 */
+	pwm: pwm@14f10000 {
+		compatible = "zte,zx279133-pwm";
+		reg = <0x0 0x14f10000 0x0 0x1000>;
+		clocks = <&lsp1_crm ZX_CLK_PWM_PCLK>,
+			 <&lsp1_crm ZX_CLK_PWM_WCLK>;
+		clock-names = "pwm_pclk", "pwm_wclk";
+		#pwm-cells = <3>;
+		status = "okay";
+	};
+
+	/*
+	 * eFuse controller (mainline port nvmem driver
+	 * "zte,zx279133-efuse"): 0x80-byte OTP shadow of 32-bit
+	 * little-endian words at the register base.  U-Boot 2021.01 has no
+	 * nvmem uclass, so this is a UCLASS_MISC diagnostic device; it
+	 * exports zx279133_efuse_read_buf() (consumed by the PVT driver's
+	 * ttrim cell and the zx_efuse command).
+	 */
+	efuse: efuse@14f11000 {
+		compatible = "zte,zx279133-efuse";
+		reg = <0x0 0x14f11000 0x0 0x1000>;
+		clocks = <&lsp1_crm ZX_CLK_EFUSE_PCLK>,
+			 <&lsp1_crm ZX_CLK_EFUSE_WCLK>;
+		clock-names = "efuse_pclk", "efuse_wclk";
+		status = "okay";
+	};
+
+	/*
+	 * PVT sensor (process/voltage/temperature, CLN22ULP; mainline port
+	 * "zte,zx279133-pvt", vendor DTB "zxic,zx-pvt-sensor-cln22ulp").
+	 * Working clocks live in TOPCRM: pvt_pclk gate = 0x10e10030 bit12,
+	 * tempsensor_wclk gate = 0x10e10040 bit0 (parent "clk1m22" divider,
+	 * read-only).  U-Boot has no TOPCRM clock controller, so the driver
+	 * pokes those two gates directly.  The temperature trim code is the
+	 * eFuse calibration cell @0x44 bits[14:10] (mainline: nvmem cell
+	 * "ttrim" = fixed-layout calibration@44 bits <10 5>), read through
+	 * the efuse device named by zxic,ttrim-efuse.
+	 */
+	pvt: temperature-sensor@10e70000 {
+		compatible = "zte,zx279133-pvt";
+		reg = <0x0 0x10e70000 0x0 0x10000>;
+		zxic,ttrim-efuse = <&efuse>;
+		status = "okay";
+	};
+
+	/*
+	 * Built-in 1000BASE-X (GEPHY) GE port.  mac-id selects the SMAC
+	 * (block 0x19040000 + mac*0x40000) and the paired GEPHY on MDIO0
+	 * (0x0a + mac).  Port 4 (mac-id 3 / GEPHY 0x0d) is the board's
+	 * LAN port wired to the router.
+	 */
+	eth0: ethernet@190c0000 {
+		compatible = "zxic,zx279133-gephy-eth";
+		reg = <0x0 0x190c0000 0x0 0x40000>;
+		zxic,mac-id = <3>;
+		local-mac-address = [ 00 29 47 00 00 32 ];
+		status = "okay";
+	};
+
+	/*
+	 * 2.5GBASE-X WAN port (user port 1): XMAC0 (0x19140000) + uni-serdes
+	 * (0x16100000) + XPCS0 (0x1a000000) + external RTL8221B PHY.  The
+	 * SoC-side bring-up, the PCS loopback and the PHY probe are driven by
+	 * the zx2500b command; the data path lands in a later phase.
+	 */
+	eth_wan: ethernet@19140000 {
+		compatible = "zxic,zx279133-xmac0-eth";
+		reg = <0x0 0x19140000 0x0 0x40000>;
+		/*
+		 * The 2.5G port needs a MAC so the eth framework will accept
+		 * it (a distinct address from the GEPHY LAN port).
+		 */
+		local-mac-address = [ 00 29 47 00 00 33 ];
+		zxic,loopback = <0>;
+
+		/*
+		 * uni-serdes RX/TX local resets (bits 4/5 of localrst;
+		 * bit 0 must stay untouched — clearing it hangs the
+		 * board).  The driver pulses them in the serdes init.
+		 */
+		resets = <&localrst 4>, <&localrst 5>;
+		reset-names = "rx", "tx";
+
+		/* WAN egress pin mux (vendor WAN branch) */
+		pinctrl-names = "wan";
+		pinctrl-0 = <&wan_pins>;
+
+		status = "okay";
+	};
+
+	spifc: spi@10d0f000 {
+		compatible = "zte,zx279133-sfc";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reg = <0x0 0x10d0f000 0x0 0x1000>;
+		spi-max-frequency = <100000000>;
+		status = "okay";
+
+		flash: spi-nand@0 {
+			compatible = "spi-nand";
+			reg = <0>;
+			/*
+			 * The SFC WCLK is fixed by the bootrom (100 MHz
+			 * parent, divider 0) and the driver does not
+			 * program a flash clock, so this documents the
+			 * rate the chip actually sees (the vendor runs
+			 * it at 104 MHz).
+			 */
+			spi-max-frequency = <100000000>;
+			/*
+			 * No spi-rx-bus-width: the SFC bring-up uses 1-bit
+			 * ops only (as the vendor first stage does).
+			 */
+
+			/*
+			 * Fixed partition layout of the 256 MiB SPI NAND
+			 * (matches the mtdparts string in
+			 * configs/zx279133_defconfig; the "whole" alias for
+			 * the full chip is only defined in that string).
+			 */
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				partition@0 {
+					label = "boot";
+					reg = <0x0 0x200000>;
+				};
+				partition@200000 {
+					label = "kernel0";
+					reg = <0x200000 0x2000000>;
+				};
+				partition@2200000 {
+					label = "kernel1";
+					reg = <0x2200000 0x2000000>;
+				};
+				partition@4200000 {
+					label = "others";
+					reg = <0x4200000 0x600000>;
+				};
+				partition@4800000 {
+					label = "parameter tags";
+					reg = <0x4800000 0x400000>;
+				};
+				partition@4c00000 {
+					label = "usercfg";
+					reg = <0x4c00000 0x800000>;
+				};
+				partition@5400000 {
+					label = "middleware";
+					reg = <0x5400000 0x400000>;
+				};
+				partition@5800000 {
+					label = "wlan";
+					reg = <0x5800000 0x400000>;
+				};
+				partition@5c00000 {
+					label = "phoneapp0";
+					reg = <0x5c00000 0x200000>;
+				};
+				partition@5e00000 {
+					label = "phoneapp1";
+					reg = <0x5e00000 0x200000>;
+				};
+				partition@6000000 {
+					label = "osgi0";
+					reg = <0x6000000 0x1e00000>;
+				};
+				partition@7e00000 {
+					label = "osgi1";
+					reg = <0x7e00000 0x1e00000>;
+				};
+				partition@9c00000 {
+					label = "plugin_data";
+					reg = <0x9c00000 0x6000000>;
+				};
+				partition@fc00000 {
+					label = "awifi";
+					reg = <0xfc00000 0x400000>;
+				};
+			};
+		};
+	};
+};

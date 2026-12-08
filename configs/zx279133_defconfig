@@ -1,0 +1,181 @@
+#
+# ZTE (Sanechips) ZX279133 GPON board
+#
+# U-Boot proper is loaded by the vendor first stage (bootrom -> SFC)
+# at 0x88000000.  DDR is 0x88000000 - 0xA8000000 (512 MiB).
+# The first stage hard-limits the image to 1536 KiB (0x180000).
+#
+CONFIG_ARM=y
+CONFIG_ARM64=y
+CONFIG_ARCH_ZX279133=y
+CONFIG_TARGET_ZX279133=y
+CONFIG_SYS_TEXT_BASE=0x88000000
+# Default load address for the load* commands (newer U-Boot made this a
+# Kconfig option; no default exists for this arch).  DDR starts at
+# 0x88000000 and U-Boot proper occupies the first 1536 KiB of it, so
+# loading at 0x89000000 keeps clear of the running image.
+CONFIG_SYS_LOAD_ADDR=0x89000000
+# Malloc pool size (dynamic allocation) — also a Kconfig option now;
+# keep the 2 MiB the 2021.01 board layer used.
+CONFIG_SYS_MALLOC_LEN=0x200000
+# Console prompt — SoC-identifying and board-agnostic: the image may run
+# on any ZX279133-family board, and board identification lives in the
+# runtime VID / board_info mechanism, not in the prompt or the model.
+CONFIG_SYS_PROMPT="ZX279133# "
+
+# Position-independent: the vendor first stage has an EFUSE-selected
+# fail path that loads U-Boot proper at 0x88800000 instead of
+# 0x88000000.  PIE lets the image run correctly from either base.
+CONFIG_POSITION_INDEPENDENT=y
+CONFIG_INIT_SP_RELATIVE=y
+
+# Early hook at 0x88000000: mask IRQ+FIQ and stop the four LSP1
+# watchdogs before anything else runs (see
+# arch/arm/mach-zx279133/include/mach/boot0.h)
+CONFIG_ENABLE_ARM_SOC_BOOT0_HOOK=y
+
+# Device tree: embedded, no FDT passed by the first stage
+CONFIG_DEFAULT_DEVICE_TREE="zx279133"
+CONFIG_OF_EMBED=y
+
+# Board-family identification (vendor board_info mechanism) runs in
+# board_late_init: match the board VID against the board_info_id of the
+# "zxic,zx-board-family" DT children and cache the variant properties
+# (arch/arm/mach-zx279133/board_info.c).
+CONFIG_BOARD_LATE_INIT=y
+
+# Standard interfaces for the vendor's board-level control blocks:
+# GPIO banks (phy-reset etc.), LSP clock controllers (MDIO clocks),
+# pin controller (GEPHY/WAN bring-up mux) and reset controllers
+# (uni-serdes local resets).  The drivers own the register layouts;
+# consumers use the DM uclass APIs.
+CONFIG_DM_GPIO=y
+CONFIG_ZX_GPIO=y
+CONFIG_CLK=y
+CONFIG_CLK_ZX279133=y
+CONFIG_DM_RESET=y
+CONFIG_RESET_ZX279133=y
+CONFIG_PINCTRL=y
+CONFIG_PINCTRL_FULL=y
+CONFIG_PINCONF_RECURSIVE=y
+CONFIG_PINCTRL_ZX279133=y
+
+# Watchdog: the four LSP1 instances.  The driver is passive on probe
+# (stops the watchdog, never re-arms — the countdown is inert on this
+# SoC).  CONFIG_WDT implies CONFIG_WATCHDOG, but the feed service is a
+# no-op here: it only runs once U-Boot has started a watchdog device
+# (gd->watchdog_dev), which the passive driver deliberately never does.
+CONFIG_WDT=y
+CONFIG_WDT_ZX279133=y
+
+# Board LEDs: the vendor's "zxic,zx-leds" containers (one per board
+# variant).  The container driver (LED_ZX279133) VID-matches and creates
+# one gpio_led child device per LED of the matching container, so the
+# LEDs are first-class LED uclass devices — "led list" shows them and
+# "led <name> on|off|toggle" drives them.  CONFIG_LED_GPIO provides the
+# gpio_led driver the children bind to.
+CONFIG_LED=y
+CONFIG_LED_GPIO=y
+CONFIG_LED_ZX279133=y
+
+# Device-model inspection command (dm tree / dm status) — used to
+# verify the new gpio/clk/pinctrl/reset devices probe on the board.
+CONFIG_CMD_DM=y
+
+# Per-driver inspection/control commands, used to exercise the standard
+# interfaces on the board:
+#   gpio status   — GPIO banks (direction / value / label of the LED +
+#                   phy-reset lines)
+#   pinmux list/status — pin-controller devices + per-pin mux value
+#   wdt list/dev  — watchdog instances (list/dev are read-only; the
+#                   start/expire subcommands would arm the inert WDT and
+#                   are deliberately not used)
+#   led list      — individual LED devices (on|off|toggle too)
+#   clk dump      — soc_clk_dump() hook: CRM register state per clock
+CONFIG_CMD_GPIO=y
+CONFIG_CMD_PINMUX=y
+CONFIG_CMD_WDT=y
+CONFIG_CMD_LED=y
+CONFIG_CMD_CLK=y
+
+# ZTE ZX279133 misc peripherals, completed from the vendor-binary RE +
+# the mainline reference drivers:
+#   i2c  — "zte,zx-i2c" controllers (0x14f03000/0x14f04000).  The vendor
+#          U-Boot registered the driver but never instantiated it; the
+#          register layout was reverse-engineered from the vendor binary
+#          (drivers/i2c/zx279133_i2c.c header).  Standard `i2c` command.
+#   pwm  — mainline pwm-zx279133 register layout (4 channels at
+#          0x14f10000).  U-Boot 2021.01 has no standard pwm command, so
+#          the driver ships the zx_pwm diagnostic command.
+#   efuse/pvt — UCLASS_MISC diagnostic devices (no nvmem/hwmon framework
+#          in 2021.01) with the zx_efuse / zx_pvt commands; the PVT
+#          ttrim calibration cell is read through the eFuse device.
+CONFIG_DM_I2C=y
+CONFIG_CMD_I2C=y
+CONFIG_ZX279133_I2C=y
+CONFIG_DM_PWM=y
+CONFIG_PWM_ZX279133=y
+CONFIG_MISC=y
+CONFIG_ZX279133_EFUSE=y
+CONFIG_ZX279133_PVT=y
+
+# Early malloc before LMB is set up
+CONFIG_SYS_MALLOC_F=y
+CONFIG_SYS_MALLOC_F_LEN=0x40000
+
+# General
+CONFIG_HZ=100
+CONFIG_CMD=y
+CONFIG_CMD_ECHO=y
+CONFIG_CMD_CRC32=y
+CONFIG_CMD_MEM=y
+CONFIG_CMD_MTD=y
+CONFIG_CMD_MTDPARTS=y
+CONFIG_CMD_NAND=y
+CONFIG_CMD_SAVEENV=y
+CONFIG_CMD_BOOTM=y
+CONFIG_CMD_FDT=y
+CONFIG_ENV_IS_IN_NAND=y
+CONFIG_ENV_SIZE=0x20000
+CONFIG_ENV_OFFSET=0x5c00000
+CONFIG_MTD=y
+CONFIG_MTD_PARTITIONS=y
+CONFIG_MTD_RAW_NAND=y
+CONFIG_DM_MTD=y
+CONFIG_MTD_SPI_NAND=y
+CONFIG_MTDIDS_DEFAULT="nand0=spi-nand0"
+CONFIG_MTDPARTS_DEFAULT="mtdparts=spi-nand0:262144k@0x0(whole),2048k@0x0(boot),4096k@0x4800000(parameter tags),32768k@0x200000(kernel0),4096k@0x5400000(middleware),8192k@0x4c00000(usercfg),32768k@0x2200000(kernel1),6144k@0x4200000(others),4096k@0x5800000(wlan),2048k@0x5c00000(phoneapp0),30720k@0x6000000(osgi0),98304k@0x9c00000(plugin_data),30720k@0x7e00000(osgi1),2048k@0x5e00000(phoneapp1),4096k@0xfc00000(awifi)"
+CONFIG_DM_SERIAL=y
+CONFIG_SERIAL=y
+CONFIG_SERIAL_ZX279133=y
+CONFIG_SPI=y
+CONFIG_DM_SPI=y
+CONFIG_ZX279133_SFC=y
+CONFIG_DISPLAY_CMD=y
+CONFIG_DISPLAY_BOARDINFO=y
+
+# Kconfig defaults MMC to y on all ARM platforms (drivers/mmc/Kconfig
+# "default ARM || PPC || SANDBOX"); this tree has no MMC controller
+# driver, so disable it explicitly.
+# CONFIG_MMC is not set
+
+# Networking.  The 4-port stack (3x 1000BASE-X GEPHY on the built-in
+# MACs + 1x 2.5GBASE-X via the UNI serdes) is being brought up
+# incrementally; the MDIO bus driver is the first piece and is
+# exercisable with the "mdio" command before any MAC driver exists.
+CONFIG_NET=y
+CONFIG_DM_ETH=y
+CONFIG_DM_ETH_PHY=y
+CONFIG_PHYLIB=y
+CONFIG_DM_MDIO=y
+CONFIG_CMD_MII=y
+CONFIG_CMD_MDIO=y
+CONFIG_CMD_DHCP=y
+CONFIG_CMD_PING=y
+CONFIG_ZX279133_MDIO=y
+CONFIG_ZX279133_GEPHY_ETH=y
+CONFIG_ZX279133_2500B_ETH=y
+
+# The EFI loader defaults to y on armv8 (lib/efi_loader/Kconfig); the
+# bootrom and first stage have no UEFI path, so disable it explicitly.
+# CONFIG_EFI_LOADER is not set

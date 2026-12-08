@@ -918,6 +918,11 @@ KBUILD_CFLAGS	+= $(call cc-disable-warning, address-of-packed-member)
 ifdef CONFIG_CC_OPTIMIZE_FOR_DEBUG
 KBUILD_HOSTCFLAGS   := -Wall -Wstrict-prototypes -Og -g -fomit-frame-pointer \
 		$(HOST_LFS_CFLAGS) $(HOSTCFLAGS)
+# GCC 11.3+ -Wstringop-overread false positive in the upstream
+# i.MX8 host tools (imx8image.c / imx8mimage.c): the padded write is
+# `4 - tail` bytes with tail in 1..3, i.e. always within the 4-byte
+# buffer; the heuristic cannot prove it.
+KBUILD_HOSTCFLAGS   += -Wno-stringop-overread
 # Avoid false positives -Wmaybe-uninitialized
 # https://gcc.gnu.org/bugzilla/show_bug.cgi?id=78394
 KBUILD_HOSTCFLAGS   += -Wno-maybe-uninitialized

@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+/*
+ * ZTE (Sanechips) ZX279133 (GPON board) configuration.
+ *
+ * Nearly everything is configured through Kconfig
+ * (configs/zx279133_defconfig) and the embedded device tree
+ * (arch/arm/dts/zx279133.dts).
+ *
+ * Boot contract (vendor first stage, reused byte-for-byte):
+ *   - U-Boot proper is loaded at 0x88000000 (SYS_TEXT_BASE).
+ *   - DDR is 0x88000000 - 0xA8000000 (512 MiB), already initialized.
+ *   - UART0 (PL011 variant @0x10d0d000) is already clocked (25 MHz)
+ *     and printing before U-Boot proper starts.
+ *   - The image must stay within 1536 KiB (0x180000).
+ */
+#ifndef __CONFIG_ZX279133_H
+#define __CONFIG_ZX279133_H
+
+/*
+ * Note: CONFIG_SYS_LOAD_ADDR and CONFIG_SYS_MALLOC_LEN used to be
+ * defined here; newer U-Boot made them Kconfig options, so they now
+ * live in configs/zx279133_defconfig (same values as before).
+ */
+
+/*
+ * Base address of the DDR3 (512 MiB, 0x88000000 - 0xA8000000), set up
+ * by the vendor first stage.  board_f.c uses this for gd->ram_base and
+ * computes the relocation destination from it (top of RAM, top-down
+ * reservations), so it must match the real memory layout.
+ *
+ * NOTE: current U-Boot (2026.x) board_f.c reads the CFG_ spelling
+ * (setup_ram_base / board_get_usable_ram_top); the CONFIG_ alias is
+ * kept for code that still uses the old name.  Without the CFG_ define
+ * gd->ram_base stays 0 and the relocation destination is computed
+ * outside DRAM.
+ */
+#define CONFIG_SYS_SDRAM_BASE		0x88000000
+#define CFG_SYS_SDRAM_BASE		0x88000000
+
+/*
+ * Initial stack pointer for board_init_f() (crt0_64.S) and the early
+ * lowlevel_init stack (lowlevel_init.S).  Must be in RAM that is
+ * available before relocation: DDR starts at 0x88000000 and the
+ * running image occupies at most the first 1536 KiB of it, so 2 MiB
+ * after the base is always clear of the image.
+ */
+#define CONFIG_SYS_INIT_SP_ADDR		0x88200000
+
+/* Legacy NAND core settings (used by drivers/mtd/nand/raw/nand.c). */
+#define CONFIG_SYS_MAX_NAND_DEVICE	1
+#define CONFIG_SYS_NAND_BASE		0x00000000
+/*
+ * The legacy NAND core still refers to the base through the old CFG_
+ * spelling (CFG_SYS_NAND_BASE_LIST fallback in raw/nand.c); there is
+ * no parallel-NAND base on this SoC, so the value is a dummy 0.
+ */
+#define CFG_SYS_NAND_BASE		0x00000000
+
+#endif /* __CONFIG_ZX279133_H */

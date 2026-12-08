@@ -1,0 +1,19 @@
+config TARGET_ZX279133
+	bool "ZTE ZX279133 board"
+	select ARCH_ZX279133
+
+if TARGET_ZX279133
+
+config SYS_BOARD
+	default "zx279133"
+
+config SYS_VENDOR
+	default "zte"
+
+config SYS_SOC
+	default "zx279133"
+
+config SYS_CONFIG_NAME
+	default "zx279133"
+
+endif

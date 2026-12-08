@@ -1218,4 +1218,12 @@ config SERIAL_GOLDFISH
 	  This virtual device is commonly used by QEMU virtual machines
 	  (e.g. m68k virt) for console output.
 
+
+config SERIAL_ZX279133
+	bool "ZTE ZX279133 UART (PL011 variant) support"
+	depends on DM_SERIAL
+	help
+	  Enable the ZTE ZX279133 on-chip UART.  This is a PL011 variant with a
+	  non-standard register map, so the generic PL01x driver cannot be used.
+
 endif

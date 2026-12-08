@@ -717,4 +717,12 @@ config SYNQUACER_SPI
 	  be used to access the SPI interface and SPI NOR flash on platforms
 	  embedding this HS-SPI IP core.
 
+
+config ZX279133_SFC
+	bool "ZTE ZX279133 serial flash controller (SFC)"
+	help
+	  Enable the ZTE ZX279133 on-chip serial flash controller.  It exposes a
+	  64-byte FIFO that is streamed in PIO and supports the SPI-mem
+	  (exec_op) operations used by the SPI NAND driver.
+
 endif # menu "SPI Support"
