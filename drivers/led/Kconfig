@@ -138,4 +138,15 @@ config SPL_LED_GPIO
 	  This option is an SPL-variant of the LED_GPIO option.
 	  See the help of LED_GPIO for details.
 
+
+config LED_ZX279133
+	bool "ZTE ZX279133 board LEDs"
+	depends on LED && DM_GPIO
+	help
+	  Enable the ZTE ZX279133 board LED driver.  The vendor device
+	  tree carries several "zxic,zx-leds" containers (one per board
+	  variant); the driver selects the container matching the board
+	  VID and drives each LED to its default-state.  Passive: no
+	  U-Boot consumer reads the LEDs back.
+
 endmenu

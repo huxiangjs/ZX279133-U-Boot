@@ -494,4 +494,14 @@ config WDT_FTWDT010
 	help
 	  Faraday Technology ftwdt010 watchdog is an architecture independent
 	  watchdog. It is usually used in SoC chip design.
+
+config WDT_ZX279133
+	bool "ZTE ZX279133 LSP1 watchdog support"
+	depends on WDT
+	help
+	  Enable the ZTE ZX279133 LSP1 watchdog controller (four
+	  instances).  The driver is passive on probe: it stops the
+	  watchdog (the first stage already did) and does not re-arm it,
+	  since the countdown is inert on this SoC.
+
 endmenu

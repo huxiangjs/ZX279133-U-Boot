@@ -13,3 +13,4 @@ obj-$(CONFIG_LED_PWM) += led_pwm.o
 obj-$(CONFIG_$(PHASE_)LED_GPIO) += led_gpio.o
 obj-$(CONFIG_LED_CORTINA) += led_cortina.o
 obj-$(CONFIG_LED_LP5562) += led_lp5562.o
+obj-$(CONFIG_LED_ZX279133) += led_zx279133.o
