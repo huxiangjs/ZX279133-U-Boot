@@ -2,9 +2,11 @@
 /*
  * ZTE (Sanechips) ZX279133 SoC register definitions.
  *
- * 2x Cortex-A53.  DRAM at 0x88000000 (512 MiB).
- * U-Boot proper is linked / loaded at 0x88000000 by the vendor first
- * stage, which also leaves the UART and SFC clocks running.
+ * 2x Cortex-A53.  Physical DDR is 512 MiB at 0x80000000 (0x80000000 -
+ * 0xA0000000); a bit-29 hardware mirror aliases it at 0xA0000000 -
+ * 0xC0000000.  U-Boot proper is loaded at 0x88000000 by the vendor first
+ * stage (the load address, 128 MiB into DDR), which also leaves the UART
+ * and SFC clocks running.
  */
 #ifndef __ZX279133_H
 #define __ZX279133_H
@@ -32,8 +34,20 @@
 #define ZX279133_TIMER_CTRL_BASE	0x700000
 #define ZX279133_TIMER_CTRL_ENABLE	BIT(0)
 
-#define ZX279133_DRAM_BASE		0x88000000
+/*
+ * Physical DDR base: 0x80000000 - 0xA0000000 (512 MiB).  A hardware mirror
+ * selected by address bit 29 (0x20000000) aliases this window at
+ * 0xA0000000 - 0xC0000000 - it is NOT extra RAM (board-proven 2026-12-10,
+ * RE_findings §4.1).  mem_map and gd->dram[] describe the real window.
+ */
+#define ZX279133_DRAM_BASE		0x80000000
 #define ZX279133_DRAM_SIZE		0x20000000	/* 512 MiB */
+/*
+ * Load address the vendor first stage jumps to (TEXT_BASE).  Fixed by the
+ * first stage; it is 128 MiB into DDR, distinct from the physical base
+ * above.  U-Boot relocates to the top of the real DDR window (below
+ * 0xA0000000), matching the vendor's own relocation.
+ */
 #define ZX279133_TEXT_BASE		0x88000000
 
 /* ------------------------------------------------------------------ */

@@ -3,8 +3,9 @@
  * ZTE (Sanechips) ZX279133 SoC - machine support.
  *
  * The vendor first stage (bootrom -> 0x87FE0800 in SRAM) has already set
- * up the PLL, CRPM and DDR3 (512 MiB at 0x88000000) before it jumps to
- * U-Boot proper at 0x88000000.  U-Boot therefore only needs a minimal
+ * up the PLL, CRPM and DDR3 (512 MiB, physical base 0x80000000) before it
+ * jumps to U-Boot proper at 0x88000000 (the load address).  U-Boot
+ * therefore only needs a minimal
  * machine layer:
  *
  *  - mem_map:        ARMv8 MMU page-table map (DDR + peripheral window)
@@ -112,7 +113,10 @@ int lowlevel_init(void)
 /*
  * ARMv8 MMU memory map.
  *
- * DDR3 512 MiB at 0x88000000 (Normal, inner-shareable: 2x Cortex-A53).
+ * DDR3 512 MiB, physical base 0x80000000 (Normal, inner-shareable:
+ * 2x Cortex-A53).  U-Boot loads at 0x88000000 and relocates to the top
+ * of this window (~0x9FF38000); the bit-29 mirror at 0xA0000000+ is not
+ * mapped (not needed).
  * Peripheral windows (all Device, non-shareable, no execute):
  *   0x700000         timer control register (single page)
  *   0x10d00000-0x10e80000  LSP0 / UART0 / SFC / TOPCRM / reboot register /
@@ -212,11 +216,11 @@ int dram_init(void)
 	DECLARE_GLOBAL_DATA_PTR;
 
 	/*
-	 * DDR3 (512 MiB at 0x88000000) was initialized by the vendor
-	 * first stage.  Report the size so that board_f.c can compute
-	 * the relocation destination (top of RAM); show_dram_config()
-	 * in board_f.c prints the size (after the "DRAM:  " prefix
-	 * from announce_dram_init()), so do not print it here.
+	 * DDR3 (512 MiB, physical base 0x80000000) was initialized by the
+	 * vendor first stage.  Report the size so that board_f.c can compute
+	 * the relocation destination (top of the real DDR window, 0xA0000000);
+	 * show_dram_config() in board_f.c prints the size (after the "DRAM:  "
+	 * prefix from announce_dram_init()), so do not print it here.
 	 */
 	gd->ram_size = ZX279133_DRAM_SIZE;
 

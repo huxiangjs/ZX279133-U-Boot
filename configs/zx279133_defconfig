@@ -2,17 +2,18 @@
 # ZTE (Sanechips) ZX279133 GPON board
 #
 # U-Boot proper is loaded by the vendor first stage (bootrom -> SFC)
-# at 0x88000000.  DDR is 0x88000000 - 0xA8000000 (512 MiB).
-# The first stage hard-limits the image to 1536 KiB (0x180000).
+# at 0x88000000 (the load address).  Physical DDR is 0x80000000 -
+# 0xA0000000 (512 MiB; a bit-29 mirror aliases it at 0xA0000000 -
+# 0xC0000000).  The first stage hard-limits the image to 1536 KiB (0x180000).
 #
 CONFIG_ARM=y
 CONFIG_ARM64=y
 CONFIG_ARCH_ZX279133=y
 CONFIG_TARGET_ZX279133=y
 # Default load address for the load* commands (newer U-Boot made this a
-# Kconfig option; no default exists for this arch).  DDR starts at
-# 0x88000000 and U-Boot proper occupies the first 1536 KiB of it, so
-# loading at 0x89000000 keeps clear of the running image.
+# Kconfig option; no default exists for this arch).  U-Boot proper is
+# loaded at 0x88000000 and occupies the first 1536 KiB, so loading at
+# 0x89000000 keeps clear of the running image.
 CONFIG_SYS_LOAD_ADDR=0x89000000
 # Malloc pool size (dynamic allocation) — also a Kconfig option now.
 # 64 MiB: the IDM ring/buffer region (~9.34 MiB), the NPPT BMU window

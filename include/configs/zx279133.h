@@ -10,7 +10,8 @@
  *   - U-Boot proper is loaded at 0x88000000 by the first stage (the
  *     PIE build links at TEXT_BASE 0; 0x88000000 is the load address,
  *     not a link-base symbol).
- *   - DDR is 0x88000000 - 0xA8000000 (512 MiB), already initialized.
+ *   - DDR is 0x80000000 - 0xA0000000 (512 MiB physical; a bit-29 hardware
+ *     mirror aliases it at 0xA0000000 - 0xC0000000), already initialized.
  *   - UART0 (PL011 variant @0x10d0d000) is already clocked (25 MHz)
  *     and printing before U-Boot proper starts.
  *   - The image must stay within 1536 KiB (0x180000).
@@ -25,10 +26,13 @@
  */
 
 /*
- * Base address of the DDR3 (512 MiB, 0x88000000 - 0xA8000000), set up
- * by the vendor first stage.  board_f.c uses this for gd->ram_base and
- * computes the relocation destination from it (top of RAM, top-down
- * reservations), so it must match the real memory layout.
+ * Base address of the physical DDR3 (512 MiB, 0x80000000 - 0xA0000000),
+ * set up by the vendor first stage.  board_f.c uses this for gd->ram_base
+ * and computes the relocation destination from it: ram_top = base + size =
+ * 0xA0000000 (the top of the real DDR window), and the image is placed
+ * just below it (relocaddr ~0x9FF38000, matching the vendor's own
+ * relocation).  The bit-29 mirror at 0xA0000000 - 0xC0000000 is an alias
+ * of the real window, not extra RAM, so it is deliberately NOT used.
  *
  * NOTE: current U-Boot (2026.x) board_f.c reads the CFG_ spelling
  * (setup_ram_base / board_get_usable_ram_top); the CONFIG_ alias is
@@ -36,8 +40,8 @@
  * gd->ram_base stays 0 and the relocation destination is computed
  * outside DRAM.
  */
-#define CONFIG_SYS_SDRAM_BASE		0x88000000
-#define CFG_SYS_SDRAM_BASE		0x88000000
+#define CONFIG_SYS_SDRAM_BASE		0x80000000
+#define CFG_SYS_SDRAM_BASE		0x80000000
 
 /*
  * Initial stack pointer fallback.  NOTE: this build uses
@@ -46,8 +50,8 @@
  * consumed; it is kept only as the value for a hypothetical
  * non-RELATIVE build.  (There is no lowlevel_init.S — the early
  * lowlevel_init() is a C function in arch/arm/mach-zx279133.)  Must be
- * in RAM available before relocation: DDR starts at 0x88000000 and the
- * running image occupies at most the first 1536 KiB of it.
+ * in RAM available before relocation: U-Boot is loaded at 0x88000000 and
+ * the running image occupies at most the first 1536 KiB of it.
  */
 #define CONFIG_SYS_INIT_SP_ADDR		0x88200000
 
