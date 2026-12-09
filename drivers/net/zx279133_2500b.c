@@ -1101,7 +1101,25 @@ static int zx2500b_8221b_check(const char *tag)
  */
 static void zx2500b_8221b_release(void)
 {
+	const struct zx_board_info *bi = zx_board_info_get();
 	int bank, line;
+
+	/*
+	 * A matched board variant that declares no phy-reset line has no
+	 * external PHY reset to drive: leave the line untouched.  This is
+	 * how the vendor's no-phy-reset board variants behave, and board
+	 * testing showed that actively driving the line (holding it high
+	 * after the pulse) keeps the RTL8221B from answering MDIO1 — the
+	 * vendor leaves it undriven (input) and the PHY works.  The
+	 * compiled-in bank2/line8 fallback inside
+	 * zx2500b_phy_reset_bank_line() only applies when no board-info
+	 * matched at all, so it must not override an explicit "none".
+	 */
+	if (bi->found && bi->phy_reset == ZX_BOARD_GPIO_NONE) {
+		printf("zx2500b-eth: board-info has no phy-reset; leaving "
+		       "the reset line undriven\n");
+		return;
+	}
 
 	zx2500b_phy_reset_bank_line(&bank, &line);
 	zx2500b_gpio_dir_output(bank, line);

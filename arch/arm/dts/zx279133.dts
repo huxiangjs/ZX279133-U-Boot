@@ -117,7 +117,14 @@
 			sky_ponmode = <0x40>;
 			ge = <0x01>;
 			slic-reset = <0x06>;
-			phy-reset = <0x28>;
+			/*
+			 * phy-reset = <0x28>;  (bank2 line8) — COMMENTED OUT for
+			 * the 2.5G PHY MDIO investigation: the vendor leaves this
+			 * line undriven (input) and the RTL8221B answers MDIO1;
+			 * actively driving/holding it keeps the PHY silent.  With
+			 * the property absent, zx2500b_8221b_release() leaves the
+			 * line untouched (board-info phy-reset == NONE).
+			 */
 			usb-power-ctr = <0x25>;
 			outerphy_desc_mode = <0x00 0x05 0x00>;
 			outerphy_desc_name = "phy_RTL8226";
