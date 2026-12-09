@@ -40,7 +40,6 @@
 #include <spi.h>
 #include <spi-mem.h>
 #include <time.h>
-#include <errno.h>
 #include <mach/zx279133.h>
 
 #define SFC_TIMEOUT_MS		100

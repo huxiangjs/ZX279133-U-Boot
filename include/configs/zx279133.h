@@ -7,7 +7,9 @@
  * (arch/arm/dts/zx279133.dts).
  *
  * Boot contract (vendor first stage, reused byte-for-byte):
- *   - U-Boot proper is loaded at 0x88000000 (SYS_TEXT_BASE).
+ *   - U-Boot proper is loaded at 0x88000000 by the first stage (the
+ *     PIE build links at TEXT_BASE 0; 0x88000000 is the load address,
+ *     not a link-base symbol).
  *   - DDR is 0x88000000 - 0xA8000000 (512 MiB), already initialized.
  *   - UART0 (PL011 variant @0x10d0d000) is already clocked (25 MHz)
  *     and printing before U-Boot proper starts.
@@ -38,11 +40,14 @@
 #define CFG_SYS_SDRAM_BASE		0x88000000
 
 /*
- * Initial stack pointer for board_init_f() (crt0_64.S) and the early
- * lowlevel_init stack (lowlevel_init.S).  Must be in RAM that is
- * available before relocation: DDR starts at 0x88000000 and the
- * running image occupies at most the first 1536 KiB of it, so 2 MiB
- * after the base is always clear of the image.
+ * Initial stack pointer fallback.  NOTE: this build uses
+ * CONFIG_INIT_SP_RELATIVE=y, so crt0_64.S computes sp from
+ * __bss_start + CONFIG_SYS_INIT_SP_BSS_OFFSET and this symbol is NOT
+ * consumed; it is kept only as the value for a hypothetical
+ * non-RELATIVE build.  (There is no lowlevel_init.S — the early
+ * lowlevel_init() is a C function in arch/arm/mach-zx279133.)  Must be
+ * in RAM available before relocation: DDR starts at 0x88000000 and the
+ * running image occupies at most the first 1536 KiB of it.
  */
 #define CONFIG_SYS_INIT_SP_ADDR		0x88200000
 

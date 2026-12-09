@@ -119,7 +119,9 @@ int lowlevel_init(void)
  *                          pinctrl / PVT sensor
  *   0x14f00000-0x14f20000  LSP1 clock/reset, MDIO0/1, PWM, EFUSE
  *   0x15600000-0x15601000  GEPHY (built-in PHY) power/reset control block
+ *   0x15900000-0x15901000  XMAC0 (2.5G WAN) port-0 control bank
  *   0x16000000-0x16200000  PON serdes (GPON) + UNI serdes (LAN)
+ *   0x17000000-0x17001000  system control (PON-route release @0x17000080)
  *   0x18000000-0x19000000  PPU (packet processing unit) / PPS block:
  *                          the NPPT engine's internal microcode processor
  *   0x19000000-0x1a000000  NPPT ethernet: SMAC/XMAC blocks, SOPC, IDM

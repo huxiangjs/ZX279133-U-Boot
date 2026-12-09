@@ -33,7 +33,6 @@
 #include <wdt.h>
 #include <asm/io.h>
 #include <linux/delay.h>
-#include <errno.h>
 
 #define ZX_WDT_CONFIG		0x04
 #define ZX_WDT_LOAD		0x08

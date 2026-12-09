@@ -74,7 +74,6 @@
 #include <linux/string.h>
 #include <asm/global_data.h>
 #include <dm.h>
-#include <errno.h>
 #include <i2c.h>
 #include <linux/delay.h>
 #include <linux/io.h>
@@ -243,13 +242,20 @@ static int zx_i2c_wait_done(struct zx_i2c_priv *priv)
 	void __iomem *base = priv->base;
 	unsigned long start = get_timer(0);
 	u32 status;
+	bool err_printed = false;
 	int ret = 0;
 
 	for (;;) {
 		status = readl(base + ZX_I2C_STATUS);
 		if (status & ZX_I2C_STATUS_ERR) {
 			ret = -EIO;
-			printf("Failed for error,status  0x%x\n", status);
+			/* latch: print the error once, not on every poll
+			 * iteration (a stuck ERR would spam the console for
+			 * the whole timeout window) */
+			if (!err_printed) {
+				err_printed = true;
+				printf("Failed for error,status  0x%x\n", status);
+			}
 		}
 		if (status & ZX_I2C_STATUS_DONE)
 			break;
@@ -335,6 +341,17 @@ static int zx_i2c_xfer(struct udevice *bus, struct i2c_msg *msg, int nmsgs)
 				printf("Failed for error,status  0x%x\n",
 				       readl(base + ZX_I2C_STATUS));
 				ret = -EIO;
+			} else if (len) {
+				/*
+				 * The drain loop timed out with bytes still
+				 * unread — report the short read instead of
+				 * silently succeeding with a partially
+				 * filled buffer (the vendor's fall-through
+				 * gave the caller no truncation signal).
+				 */
+				printf("i2c read truncated: %u byte(s) "
+				       "unread\n", len);
+				ret = -ETIMEDOUT;
 			}
 		} else {
 			/*

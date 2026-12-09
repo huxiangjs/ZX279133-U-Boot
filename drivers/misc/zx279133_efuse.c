@@ -6,7 +6,8 @@
  * (zx-kernel-ref/drivers/nvmem/zx279133-efuse.c): a 0x80-byte OTP shadow
  * of 32-bit little-endian words at the register base (0x14f11000).
  *
- * U-Boot 2021.01 has no nvmem uclass, so this is a UCLASS_MISC device
+ * U-Boot 2026.10 has an nvmem uclass but CONFIG_NVMEM is off in this
+ * build, so this is a UCLASS_MISC device
  * exporting zx279133_efuse_read_buf() (see include/zx279133_efuse.h);
  * consumers are the PVT driver (ttrim calibration cell @0x44 bits[14:10])
  * and the zx_efuse command.
@@ -26,7 +27,6 @@
 #include <dm.h>
 #include <linux/io.h>
 #include <linux/libfdt.h>
-#include <linux/types.h>
 #include <log.h>
 #include <zx279133_efuse.h>
 

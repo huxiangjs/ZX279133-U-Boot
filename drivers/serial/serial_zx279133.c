@@ -22,7 +22,6 @@
 #include <linux/compiler.h>
 #include <linux/delay.h>
 #include <serial.h>
-#include <errno.h>
 #include <mach/zx279133.h>
 
 /* ZTE PL011 register offsets (non-standard). */
@@ -98,9 +97,13 @@ static int zx_uart_pending(struct udevice *dev, bool input)
 static int zx_uart_setbrg(struct udevice *dev, int baudrate)
 {
 	struct zx_uart_priv *priv = dev_get_priv(dev);
-	unsigned int divisor = priv->wclk_hz / 16;
-	unsigned int ibrd = divisor / baudrate;
-	unsigned int fbrd;
+	unsigned int divisor, ibrd, fbrd;
+
+	if (!baudrate)
+		return -EINVAL;	/* guard: a zero divisor silently mis-rates the port */
+
+	divisor = priv->wclk_hz / 16;
+	ibrd = divisor / baudrate;
 
 	fbrd = ((divisor % baudrate) * 64 + baudrate / 2) / baudrate;
 

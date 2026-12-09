@@ -12,7 +12,6 @@
 #include <linux/printk.h>
 #include <linux/string.h>
 #include <asm/global_data.h>
-#include <errno.h>
 #include <init.h>
 #include <nand.h>
 
@@ -27,10 +26,13 @@ int board_init(void)
 }
 
 /*
- * The SPI NAND is handled by the MTD (spinand) driver; the legacy raw
- * NAND core has no physical chip to initialize on this board.  Failing
- * here makes env/nand.c fall back to the built-in environment, which
- * matches the vendor board's behaviour (empty env partition).
+ * The SPI NAND is handled by the MTD (spinand) driver, which registers
+ * the device through nand_register(); the legacy raw-NAND core has no
+ * physical chip to initialize on this board.  board_nand_init() is the
+ * legacy hook for that core — returning -ENOSYS simply declines it (it
+ * is not on the SPI-NAND path anyway).  The environment falls back to
+ * the built-in default because the NAND env partition is empty (bad
+ * CRC), which matches the vendor board's behaviour.
  */
 int board_nand_init(struct nand_chip *nand)
 {

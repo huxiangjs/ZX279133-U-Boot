@@ -3,7 +3,7 @@
  * ZTE ZX279133 PVT sensor (process/voltage/temperature, CLN22ULP)
  *
  * Ported from the mainline reference hwmon driver
- * (zx-kernel-ref/drivers/hwmon/zx279133-pvt.c).  U-Boot 2021.01 has no
+ * (zx-kernel-ref/drivers/hwmon/zx279133-pvt.c).  U-Boot has no
  * hwmon/thermal framework, so this is a UCLASS_MISC diagnostic device
  * with the zx_pvt command.
  *
@@ -43,7 +43,6 @@
 #include <linux/string.h>
 #include <asm/global_data.h>
 #include <dm.h>
-#include <errno.h>
 #include <linux/delay.h>
 #include <linux/io.h>
 #include <linux/math64.h>

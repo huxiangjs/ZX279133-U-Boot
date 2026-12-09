@@ -9,7 +9,6 @@ CONFIG_ARM=y
 CONFIG_ARM64=y
 CONFIG_ARCH_ZX279133=y
 CONFIG_TARGET_ZX279133=y
-CONFIG_SYS_TEXT_BASE=0x88000000
 # Default load address for the load* commands (newer U-Boot made this a
 # Kconfig option; no default exists for this arch).  DDR starts at
 # 0x88000000 and U-Boot proper occupies the first 1536 KiB of it, so
@@ -117,10 +116,11 @@ CONFIG_CMD_CLK=y
 #          register layout was reverse-engineered from the vendor binary
 #          (drivers/i2c/zx279133_i2c.c header).  Standard `i2c` command.
 #   pwm  — mainline pwm-zx279133 register layout (4 channels at
-#          0x14f10000).  U-Boot 2021.01 has no standard pwm command, so
-#          the driver ships the zx_pwm diagnostic command.
-#   efuse/pvt — UCLASS_MISC diagnostic devices (no nvmem/hwmon framework
-#          in 2021.01) with the zx_efuse / zx_pvt commands; the PVT
+#          0x14f10000).  The standard pwm command (cmd/pwm) exists but
+#          CONFIG_CMD_PWM is off, so the driver ships the zx_pwm command.
+#   efuse/pvt — UCLASS_MISC diagnostic devices (the nvmem uclass exists
+#          but CONFIG_NVMEM is off; U-Boot has no hwmon framework) with
+#          the zx_efuse / zx_pvt commands; the PVT
 #          ttrim calibration cell is read through the eFuse device.
 CONFIG_DM_I2C=y
 CONFIG_CMD_I2C=y
@@ -136,11 +136,8 @@ CONFIG_SYS_MALLOC_F=y
 CONFIG_SYS_MALLOC_F_LEN=0x40000
 
 # General
-CONFIG_HZ=100
-CONFIG_CMD=y
 CONFIG_CMD_ECHO=y
 CONFIG_CMD_CRC32=y
-CONFIG_CMD_MEM=y
 CONFIG_CMD_MTD=y
 CONFIG_CMD_MTDPARTS=y
 CONFIG_CMD_NAND=y
@@ -163,7 +160,6 @@ CONFIG_SERIAL_ZX279133=y
 CONFIG_SPI=y
 CONFIG_DM_SPI=y
 CONFIG_ZX279133_SFC=y
-CONFIG_DISPLAY_CMD=y
 CONFIG_DISPLAY_BOARDINFO=y
 
 # Kconfig defaults MMC to y on all ARM platforms (drivers/mmc/Kconfig

@@ -228,7 +228,8 @@ U_BOOT_DRIVER(pwm_zx279133) = {
 };
 
 /* ------------------------------------------------------------------ */
-/* zx_pwm command (U-Boot 2021.01 has no standard pwm command)        */
+/* zx_pwm command (the standard cmd/pwm exists in 2026.10 but
+ * CONFIG_CMD_PWM is off in this build, so this stays the diagnostic) */
 /* ------------------------------------------------------------------ */
 
 static int zx_pwm_dump(struct udevice *dev)
@@ -322,7 +323,7 @@ static int do_zx_pwm(struct cmd_tbl *cmdtp, int flag, int argc,
 }
 
 U_BOOT_CMD(zx_pwm, 4, 1, do_zx_pwm,
-	   "ZX279133 PWM control (diagnostic; no standard pwm cmd in 2021.01)",
+	   "ZX279133 PWM control (diagnostic; standard cmd/pwm not enabled)",
 	   "zx_pwm <ch> <period_ns> <duty_ns> - configure + enable a channel\n"
 	   "    zx_pwm stop <ch>            - disable a channel\n"
 	   "    zx_pwm dump                 - dump MODE/PERIOD/DUTY of all channels");

@@ -2,7 +2,8 @@
 /*
  * ZTE ZX279133 eFuse driver interface (drivers/misc/zx279133_efuse.c).
  *
- * U-Boot 2021.01 has no nvmem uclass, so the eFuse controller is a
+ * U-Boot 2026.10 has an nvmem uclass but CONFIG_NVMEM is off in this
+ * build, so the eFuse controller is a
  * UCLASS_MISC diagnostic device; this header exports the shadow read to
  * its consumers (the PVT driver's ttrim cell, the zx_efuse command).
  */

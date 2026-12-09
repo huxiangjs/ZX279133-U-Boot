@@ -1,12 +1,6 @@
 if ARCH_ZX279133
 
-config SYS_ARCH
-	default "arm64"
-
 config SYS_SOC
 	default "zx279133"
-
-config SYS_TEXT_BASE
-	default 0x88000000
 
 endif

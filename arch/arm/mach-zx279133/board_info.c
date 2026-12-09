@@ -103,8 +103,8 @@ void zx_board_info_init(void)
 		return;
 	}
 
-	printf("zx279133: board vid=%d matches no variant "
-	       "(ids 0,1,2,4,5,7), drivers use compiled-in defaults\n", vid);
+	printf("zx279133: board vid=%d matches no DTB variant, drivers use "
+	       "compiled-in defaults\n", vid);
 }
 
 const struct zx_board_info *zx_board_info_get(void)

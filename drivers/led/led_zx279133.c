@@ -153,6 +153,7 @@ static int zx_leds_probe(struct udevice *dev)
 	dev_for_each_subnode(node, dev) {
 		struct udevice *cdev;
 		const char *state_str;
+		int ret;
 
 		if (!strcmp(ofnode_get_name(node), "vid_list"))
 			continue;
@@ -161,12 +162,18 @@ static int zx_leds_probe(struct udevice *dev)
 					      &cdev))
 			continue;	/* child not created — shouldn't happen */
 
-		device_probe(cdev);
+		ret = device_probe(cdev);
+		if (ret)
+			dev_warn(dev, "LED '%s' probe failed: %d\n",
+				 ofnode_get_name(node), ret);
 
 		state_str = ofnode_read_string(node, "default-state");
-		led_set_state(cdev,
+		ret = led_set_state(cdev,
 			      (state_str && !strcmp(state_str, "on")) ?
 			      LEDST_ON : LEDST_OFF);
+		if (ret)
+			dev_warn(dev, "LED '%s' default-state failed: %d\n",
+				 ofnode_get_name(node), ret);
 	}
 
 	return 0;

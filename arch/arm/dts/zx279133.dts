@@ -706,8 +706,9 @@
 	/*
 	 * eFuse controller (mainline port nvmem driver
 	 * "zte,zx279133-efuse"): 0x80-byte OTP shadow of 32-bit
-	 * little-endian words at the register base.  U-Boot 2021.01 has no
-	 * nvmem uclass, so this is a UCLASS_MISC diagnostic device; it
+	 * little-endian words at the register base.  U-Boot 2026.10 has an
+	 * nvmem uclass but CONFIG_NVMEM is off in this build, so this is a
+	 * UCLASS_MISC diagnostic device; it
 	 * exports zx279133_efuse_read_buf() (consumed by the PVT driver's
 	 * ttrim cell and the zx_efuse command).
 	 */
