@@ -37,7 +37,7 @@
  * encoding, buffer-pool layout and polling follow the vendor CPU-net
  * data path (idm init 0x57668, tx 0x56dbc, rx poll 0x57374, buffer
  * return 0x57028, descriptor release 0x56f00/0x56f34), relocated into
- * a static DRAM region at 0x90000000.
+ * a dynamically allocated DRAM region (malloc pool, see zx_idm_mem_alloc).
  *
  *   TX: queue 1 of the four 1024-entry descriptor queues (queue 0 is
  *       reserved for OAM/OMCI).  The frame is copied into a buffer-pool
@@ -57,9 +57,11 @@
  *       done with the frame, returns the buffer to the pool table and
  *       rings the refill doorbell (0x0100 = normal | jumbo<<16).
  *
- * Ring and buffer memory is a static region in DRAM at 0x90000000; the
- * U-Boot runtime image sits at the top of the 512 MiB (around
- * 0xA7F80000) with the heap just below it, so the region is free.
+ * Ring and buffer memory is allocated dynamically from the malloc pool
+ * (zx_idm_mem_alloc, ~9.34 MiB, over-aligned to 64 KiB, pinned for the
+ * lifetime of the network stack); the pool sits just below the U-Boot
+ * runtime image at the top of the 512 MiB DRAM, so the region is high
+ * and clear of the low load-address area.
  */
 
 #include <env.h>
@@ -67,6 +69,7 @@
 #include <linux/types.h>
 #include <linux/printk.h>
 #include <linux/string.h>
+#include <malloc.h>
 #include <asm/global_data.h>
 #include <dm.h>
 #include <cpu_func.h>
@@ -589,8 +592,10 @@ static const struct {
 
 /*
  * Ring / buffer memory in DRAM.  The layout mirrors the vendor CPU-net
- * memory map, relocated to 0x90000000 (the vendor used 0xb0000000 on its
- * 1 GiB configuration):
+ * memory map (the vendor placed it at 0xb0000000; an earlier local build
+ * used a fixed 0x90000000).  The region is now allocated dynamically from
+ * the malloc pool (zx_idm_mem_alloc) so the base is not hard-coded and the
+ * rings stay clear of the low DRAM / load-address region:
  *
  *   [normal pool table   4096 x 4 B]   <- register 0x0104
  *   [jumbo pool table    4096 x 4 B]   <- register 0x0108
@@ -601,7 +606,14 @@ static const struct {
  *   [reserved            1024 x 0x900 B]
  *   [jumbo buffer pool   256 x 0x3f00 B]
  */
-#define ZX_IDM_MEM_BASE		0x90000000UL
+/*
+ * The base is a single runtime global: the rings are one global set for the
+ * whole SoC (shared by the GE and 2.5G data paths).  Every segment macro
+ * below derives from it; all uses are runtime DMA addresses, never
+ * compile-time constants.
+ */
+static phys_addr_t zx_idm_base;
+#define ZX_IDM_MEM_BASE	zx_idm_base
 
 #define ZX_IDM_NORMAL_TABLE	(ZX_IDM_MEM_BASE + 0x000000)
 #define ZX_IDM_JUMBO_TABLE	(ZX_IDM_MEM_BASE + 0x004000)
@@ -2679,8 +2691,47 @@ out:
 static void zx_nppt_port_enable_all(void);
 static void zx_idm_session_init(struct zx_idm_session *s, const u8 *mac);
 
+/*
+ * Total size of the ring/buffer region (jumbo-pool offset 0x568000 plus the
+ * 256 jumbo buffers) and the allocation alignment.  The base is over-aligned
+ * to 64 KiB so every segment keeps a DMA-safe (>= 4 KiB) alignment no matter
+ * where the pool hands out the block.
+ */
+#define ZX_IDM_MEM_SIZE		((u32)(0x568000 + ZX_IDM_JB_BUFS * ZX_IDM_JB_STRIDE))
+#define ZX_IDM_MEM_ALIGN	0x10000	/* 64 KiB */
+
+/*
+ * Allocate the global ring/buffer region from the malloc pool and latch its
+ * base into zx_idm_base.  Runs once (guarded): the rings are a single global
+ * set shared by the GE and 2.5G data paths, and the region is pinned for the
+ * lifetime of the network stack (never freed).  U-Boot maps DRAM identity
+ * (virtual == physical), so the malloc pointer is directly usable as the
+ * physical base the IDM registers expect.
+ */
+static int zx_idm_mem_alloc(void)
+{
+	void *p;
+
+	if (zx_idm_base)
+		return 0;	/* already allocated */
+
+	p = malloc(ZX_IDM_MEM_SIZE + ZX_IDM_MEM_ALIGN);
+	if (!p)
+		return -ENOMEM;
+
+	zx_idm_base = ((phys_addr_t)(uintptr_t)p + ZX_IDM_MEM_ALIGN - 1) &
+		      ~((phys_addr_t)ZX_IDM_MEM_ALIGN - 1);
+
+	printf("zx279133-eth: IDM ring/buffer region @ 0x%08lx (%u KiB, malloc)\n",
+	       (unsigned long)zx_idm_base, ZX_IDM_MEM_SIZE >> 10);
+
+	return 0;
+}
+
 int zx_nppt_global_tail(const u8 *cpu_mac, struct zx_idm_session *s)
 {
+	int ret;
+
 #if ZX_ETH_DEBUG
 #define ZX_TAIL_STEP(name) do { \
 	printf("zx279133-eth: dbg tail: %s\n", name); \
@@ -2708,6 +2759,11 @@ int zx_nppt_global_tail(const u8 *cpu_mac, struct zx_idm_session *s)
 	zx_nppt_smac_data_path();
 	ZX_TAIL_STEP("buf_runt");
 	zx_nppt_buf_runt();
+	ZX_TAIL_STEP("idm_mem_alloc");
+	ret = zx_idm_mem_alloc();
+	if (ret)
+		return ret;
+
 	ZX_TAIL_STEP("idm_session_init");
 	zx_idm_session_init(s, cpu_mac);
 	s->idm_ready = true;

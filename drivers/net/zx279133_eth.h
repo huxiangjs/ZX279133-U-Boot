@@ -2,8 +2,9 @@
 /*
  * Shared NPPT / IDM (descriptor + DMA engine) data-plane interface.
  *
- * The descriptor rings and the buffer pools live in one fixed DRAM region
- * (0x90000000) and are global: there is a single set of rings for the whole
+ * The descriptor rings and the buffer pools live in one DRAM region that is
+ * allocated dynamically from the malloc pool (its base is latched at init)
+ * and are global: there is a single set of rings for the whole
  * SoC, and the egress port is selected per frame by the TX descriptor.  The
  * per-context state that tracks the producer / consumer positions of those
  * global rings is kept in struct zx_idm_session.  Both the built-in GEPHY
