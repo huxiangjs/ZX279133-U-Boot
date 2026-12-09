@@ -799,27 +799,39 @@
 	};
 
 	/*
-	 * The other two built-in 1000BASE-X (GEPHY) GE ports: user port 2
-	 * (mac-id 1 / GEPHY 0x0b / SMAC 0x19080000) and user port 3
-	 * (mac-id 2 / GEPHY 0x0c / SMAC 0x190a0000).  Same driver and
-	 * bring-up as eth0 (port 4): the MDIO0 probe initialises all four
-	 * GEPHYs, and mac-id alone selects the SMAC block (0x19040000 +
-	 * mac*0x40000), the paired GEPHY (0x0a + mac) and the egress NPPT
-	 * port (mac-id + 1).  No driver change is needed to add a port.
+	 * The other two built-in 1000BASE-X (GEPHY) GE ports.  Same
+	 * driver and bring-up as eth0 (port 4): the MDIO0 probe
+	 * initialises all four GEPHYs, and mac-id alone selects the
+	 * SMAC block (0x19040000 + mac*0x40000), the paired GEPHY
+	 * (0x0a + mac) and the egress NPPT port (mac-id + 1).  No
+	 * driver change is needed to add a port.
+	 *
+	 * Physical-port wiring — measured on the SK-D840N with a
+	 * single-cable link test (unplug one port, watch which GEPHY
+	 * reg 0x1a link bit drops): the physical labels do NOT follow
+	 * mac-id order:
+	 *   mac-id 2 / GEPHY 0x0c / SMAC 0x190a0000 = user PORT 2
+	 *   mac-id 1 / GEPHY 0x0b / SMAC 0x19080000 = user PORT 3
+	 * (the 4th GEPHY instance, mac-id 0 / 0x0a / SMAC 0x19040000,
+	 * has no user-port connector on this board).  The two nodes are
+	 * listed in physical-port order so the U-Boot eth<N> names
+	 * (assigned in DTS order) line up with the silkscreen:
+	 * eth2 = port 2 (190a0000), eth3 = port 3 (19080000); likewise
+	 * eth0 = port 4 (190c0000) and eth1 = the 2.5G WAN (port 1).
 	 */
-	ethernet@19080000 {
-		compatible = "zxic,zx279133-gephy-eth";
-		reg = <0x0 0x19080000 0x0 0x40000>;
-		zxic,mac-id = <1>;
-		local-mac-address = [ 00 29 47 00 00 34 ];
-		status = "okay";
-	};
-
 	ethernet@190a0000 {
 		compatible = "zxic,zx279133-gephy-eth";
 		reg = <0x0 0x190a0000 0x0 0x40000>;
 		zxic,mac-id = <2>;
 		local-mac-address = [ 00 29 47 00 00 35 ];
+		status = "okay";
+	};
+
+	ethernet@19080000 {
+		compatible = "zxic,zx279133-gephy-eth";
+		reg = <0x0 0x19080000 0x0 0x40000>;
+		zxic,mac-id = <1>;
+		local-mac-address = [ 00 29 47 00 00 34 ];
 		status = "okay";
 	};
 
