@@ -64,6 +64,7 @@
  * and clear of the low load-address area.
  */
 
+#include <command.h>
 #include <env.h>
 #include <errno.h>
 #include <linux/types.h>
@@ -3141,7 +3142,7 @@ static int zx_gephy_get_link(struct zx_gephy_eth_priv *priv)
 }
 
 /* ------------------------------------------------------------------- */
-/* boot-time automatic port selection                                   */
+/* on-demand automatic port selection ('autoport' command)              */
 /* ------------------------------------------------------------------- */
 
 /*
@@ -3149,24 +3150,31 @@ static int zx_gephy_get_link(struct zx_gephy_eth_priv *priv)
  * triggers holds the GEPHYs in reset, and 1000BASE-X negotiation takes
  * ~2-3 s after that, so poll for the first link-up with an early exit
  * ((ZX_AUTOPORT_ROUNDS - 1) * ZX_AUTOPORT_POLL_MS of polling budget).
- * The worst case (no cable anywhere) adds that much to the boot time.
+ * The cost is paid only when the 'autoport' command runs -- the scan
+ * is deliberately out of the boot path so the kernel boot is never
+ * delayed by it.
  */
 #define ZX_AUTOPORT_ROUNDS	8
 #define ZX_AUTOPORT_POLL_MS	500
 
 /*
- * Boot-time automatic port selection, called from board_late_init():
+ * Automatic port selection, run on demand from the 'autoport' command:
  *
  * Probe MDIO0 -- which runs the GEPHY bring-up (pin-mux, PHY power /
  * reset, per-PHY init) -- then poll the clause-22 status register
  * (0x1a, link bit 6) of every built-in GEPHY port in eth-device
- * order.  The first port that comes up is exported as 'ethprime',
- * which eth_initialize() (later, in initr_net) consumes: it sets that
- * port as the active device, syncs 'ethact' to it and marks it
- * [PRIME] on the 'Net:' line.  This makes the common case "power on ->
- * use the port that is actually cabled" work with no manual
- * 'setenv ethact', and it stays consistent with the NPPT one-port-
- * per-boot egress behaviour: only the selected port is ever started.
+ * order.  The first port that comes up is exported as 'ethact': every
+ * network command resolves the active device through eth_set_current(),
+ * which reads 'ethact' first -- so the next ping/tftp/dhcp uses the
+ * selected port, exactly like a manual 'setenv ethact ethN'.  This is
+ * deliberately NOT a boot-time hook: the ~2-3 s link negotiation would
+ * delay the kernel boot and the kernel redoes the negotiation anyway.
+ * Run 'autoport' once after a cable change, before using the network.
+ * The selection stays in RAM (no saveenv): a saved 'ethact' would
+ * outlive the cable change that prompted it and point at a dead port
+ * on the next boot.  This also stays consistent with the NPPT
+ * one-port-per-boot egress behaviour: only the selected port is ever
+ * started.
  *
  * The link check is a direct register read -- no 0x1e trigger dance
  * like zx_gephy_get_link() does: the direct read is what 'mdio read'
@@ -3176,21 +3184,16 @@ static int zx_gephy_get_link(struct zx_gephy_eth_priv *priv)
  *
  * The 2.5G WAN port carries no 'zxic,mac-id' property and is skipped
  * by the scan -- its bring-up (serdes + external PHY + egress arming)
- * is manual ('zx2500b up').  Set the 'zx_autop' environment variable
- * to "0" to disable the scan.
+ * is manual ('zx2500b up').
  */
-int zx_gephy_autoport_select(void)
+static int zx_gephy_autoport_select(void)
 {
-	const char *autop = env_get("zx_autop");
 	struct udevice *mdio = NULL;
 	const struct mdio_ops *mdio_ops;
 	struct udevice *dev, *sel_dev = NULL;
 	int sel_gephy = -1, sel_speed = 0, sel_duplex = 0;
 	int rounds;
 	char name[16];
-
-	if (autop && !strcmp(autop, "0"))
-		return 0;
 
 	if (uclass_get_device(UCLASS_MDIO, 0, &mdio)) {
 		printf("zx279133-eth: autoport: MDIO0 probe failed, "
@@ -3244,12 +3247,30 @@ int zx_gephy_autoport_select(void)
 	}
 
 	sprintf(name, "eth%d", dev_seq(sel_dev));
-	env_set("ethprime", name);
+	env_set("ethact", name);
 	printf("zx279133-eth: autoport: %s (gephy 0x%02x) link up %dM %s"
-	       " -> ethprime\n", name, sel_gephy, sel_speed,
+	       " -> ethact\n", name, sel_gephy, sel_speed,
 	       sel_duplex ? "FDX" : "HDX");
 	return 0;
 }
+
+static int do_autoport(struct cmd_tbl *cmdtp, int flag, int argc,
+		       char *const argv[])
+{
+	if (argc > 1)
+		return CMD_RET_USAGE;
+
+	if (zx_gephy_autoport_select())
+		return CMD_RET_FAILURE;
+
+	return CMD_RET_SUCCESS;
+}
+
+U_BOOT_CMD(autoport, 1, 1, do_autoport,
+	   "select the cabled built-in GEPHY port automatically",
+	   "autoport - scan the built-in GEPHY ports for the first\n"
+	   "    link-up and set it as 'ethact'; run once after a cable\n"
+	   "    change, before ping/tftp/dhcp (WAN is manual: zx2500b up)\n");
 
 /* ------------------------------------------------------------------- */
 /* IDM data plane                                                      */
