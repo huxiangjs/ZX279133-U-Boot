@@ -23,12 +23,14 @@
  *             MDIO with; mux 4 here leaves the PHY dark on MDIO1
  *             (board-verified: p2-11=3 -> PHY ID 0x001cc849, =4 -> 0xffff).
  *   mdio-clr  vendor-private: p4-2..p4-5 -> 0 (secondary pin-mux clear)
- *   wan       vendor-private 2.5G WAN egress mux: p3-0..p3-5 -> 2 only.
- *             The vendor WAN branch (chip 0x4425d/de) masks the bank-2
- *             register with 0xff03ffff, which keeps p2-11 (bits 15-17) and
- *             clears only p2-12..p2-17 (bits 18-23); it never re-muxes
- *             p2-11, so this state must leave p2-11 untouched (the 2.5G
- *             PHY needs it held at the GEPHY bring-up value of 3).
+ *   wan       vendor-private 2.5G WAN egress mux: p3-0..p3-5 -> 2 and
+ *             p2-12..p2-17 -> 0.  The vendor WAN branch (chip
+ *             0x4425d/de) sets the bank-3 register low field to 0x12492
+ *             (p3-0..p3-5 = 2) and masks the bank-2 register with
+ *             0xff03ffff, which preserves p2-11 (bits 15-17) and clears
+ *             only p2-12..p2-17 (bits 18-23); it never re-muxes p2-11,
+ *             so this state leaves p2-11 untouched (the 2.5G PHY needs
+ *             it held at the GEPHY bring-up value of 3).
  *
  * Consumers select these through the standard DT state mechanism:
  * a peripheral node with pinctrl-names/pinctrl-N pointing at a state
@@ -141,6 +143,8 @@ static int zx_pinctrl_func_value(enum zx_pinctrl_func func, unsigned pin)
 	case ZX_FUNC_WAN:
 		if (pin >= 43 && pin <= 48)	/* p3-0..p3-5 */
 			return 2;
+		if (pin >= 37 && pin <= 42)	/* p2-12..p2-17 */
+			return 0;
 		return -1;
 	default:
 		return -1;

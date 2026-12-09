@@ -235,10 +235,17 @@
 			function = "mdio-clr";
 		};
 
-		/* 2.5G WAN egress mux (vendor WAN branch) */
+		/*
+		 * 2.5G WAN egress mux (vendor WAN branch): p3-0..p3-5
+		 * -> 2 (bank-3 register), then p2-12..p2-17 -> 0 (bank-2
+		 * register bits 18-23).  p2-11 is deliberately NOT here:
+		 * the vendor branch preserves it (the 2.5G PHY needs the
+		 * GEPHY bring-up value 3) — see 7b4b1525.
+		 */
 		wan_pins: wan-pins {
 			pins = "p3-0", "p3-1", "p3-2", "p3-3", "p3-4",
-			       "p3-5", "p2-11";
+			       "p3-5", "p2-12", "p2-13", "p2-14",
+			       "p2-15", "p2-16", "p2-17";
 			function = "wan";
 		};
 	};

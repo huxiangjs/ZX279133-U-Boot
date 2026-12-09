@@ -28,6 +28,7 @@
 #include <asm/global_data.h>
 #include <dm.h>
 #include <dm/device.h>
+#include <dm/pinctrl.h>
 #include <clk.h>
 #include <log.h>
 #include <asm/gpio.h>
@@ -66,10 +67,6 @@
  */
 #define ZX2500B_SOPC_PORT_EN		0x192c0004UL
 #define ZX2500B_SOPC_WAN_PORT_BIT	0x40
-
-/* LSP0 pinctrl mux registers for the 2.5G WAN (chip 0x4425d/de) */
-#define ZX2500B_PINCTRL_08		0x10e20008UL
-#define ZX2500B_PINCTRL_0C		0x10e2000cUL
 
 /* debug switch: per-frame bring-up tracing (off for clean data-path tests) */
 #define ZX_ETH_DEBUG			0
@@ -2025,15 +2022,19 @@ static void zx2500b_wan_sopc_pulse(void)
 
 /*
  * The remaining vendor WAN-branch control writes, after the XMAC0 port-0
- * bank: the LSP0 pinctrl mux (chip 0x4425d/de) and the two NPPT
- * egress-control words.
+ * bank: the LSP0 pin mux (through the pin controller — the "wan" state
+ * reproduces the vendor's bank-2/bank-3 register writes) and the two
+ * NPPT egress-control words.
  */
 static void zx2500b_wan_egress_gates(void)
 {
-	/* pinctrl mux: set the low bits on 0x10e2000c, mask 0x10e20008 */
-	writel((readl(ZX2500B_PINCTRL_0C) & 0xfffc0000) | 0x12492,
-	       ZX2500B_PINCTRL_0C);
-	writel(readl(ZX2500B_PINCTRL_08) & 0xff03ffff, ZX2500B_PINCTRL_08);
+	int ret;
+
+	/* pin mux via the pin controller: "wan" state = the vendor WAN
+	 * branch (p3-0..p3-5 -> 2, p2-12..p2-17 -> 0, p2-11 preserved) */
+	ret = pinctrl_select_state(zx2500b_eth_dev, "wan");
+	if (ret)
+		printf("zx2500b-eth: wan pinctrl select failed: %d\n", ret);
 
 	/* NPPT egress-control words */
 	writel(0x47000032, ZX2500B_NPPT_BASE + 0x8300);
@@ -2125,10 +2126,15 @@ static void zx2500b_wan_port6_arm(void)
 	if (readl(ZX2500B_SOPC_ATTR_READY) & 1)
 		writel(1, ZX2500B_SOPC_ATTR_COMMIT);
 
-	/* LSP0 pinctrl mux (chips 0x4425d/0x4425de) */
-	writel((readl(ZX2500B_PINCTRL_0C) & 0xfffc0000) | 0x12492,
-	       ZX2500B_PINCTRL_0C);
-	writel(readl(ZX2500B_PINCTRL_08) & 0xff03ffff, ZX2500B_PINCTRL_08);
+	/* pin mux via the pin controller: "wan" state = the vendor WAN
+	 * branch (p3-0..p3-5 -> 2, p2-12..p2-17 -> 0, p2-11 preserved) */
+	{
+		int ret = pinctrl_select_state(zx2500b_eth_dev, "wan");
+
+		if (ret)
+			printf("zx2500b-eth: wan pinctrl select failed: %d\n",
+			       ret);
+	}
 
 	if (ZX_ETH_DEBUG)
 		printf("zx2500b-eth: wan arm: 0x15900000=0x%08x "
