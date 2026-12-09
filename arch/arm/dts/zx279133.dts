@@ -798,6 +798,31 @@
 		status = "okay";
 	};
 
+	/*
+	 * The other two built-in 1000BASE-X (GEPHY) GE ports: user port 2
+	 * (mac-id 1 / GEPHY 0x0b / SMAC 0x19080000) and user port 3
+	 * (mac-id 2 / GEPHY 0x0c / SMAC 0x190a0000).  Same driver and
+	 * bring-up as eth0 (port 4): the MDIO0 probe initialises all four
+	 * GEPHYs, and mac-id alone selects the SMAC block (0x19040000 +
+	 * mac*0x40000), the paired GEPHY (0x0a + mac) and the egress NPPT
+	 * port (mac-id + 1).  No driver change is needed to add a port.
+	 */
+	ethernet@19080000 {
+		compatible = "zxic,zx279133-gephy-eth";
+		reg = <0x0 0x19080000 0x0 0x40000>;
+		zxic,mac-id = <1>;
+		local-mac-address = [ 00 29 47 00 00 34 ];
+		status = "okay";
+	};
+
+	ethernet@190a0000 {
+		compatible = "zxic,zx279133-gephy-eth";
+		reg = <0x0 0x190a0000 0x0 0x40000>;
+		zxic,mac-id = <2>;
+		local-mac-address = [ 00 29 47 00 00 35 ];
+		status = "okay";
+	};
+
 	spifc: spi@10d0f000 {
 		compatible = "zte,zx279133-sfc";
 		#address-cells = <1>;
