@@ -30,6 +30,7 @@
 #include <dm/device.h>
 #include <dm/pinctrl.h>
 #include <clk.h>
+#include <reset.h>
 #include <log.h>
 #include <asm/gpio.h>
 #include <asm/io.h>
@@ -86,13 +87,17 @@
 #define ZX2500B_SD_CDR_LOCK		0x2
 
 /*
- * local reset (0x10e10070) for the uni-serdes.  The working sequence
- * pulses bits 4/5 (clear then set).  NOTE: bit 0 must stay set on this
- * board - clearing it hangs the SoC (board-verified), so the
- * vendor kernel's "clear bits 0/1" form is NOT used here.
+ * local reset (0x10e10070) for the uni-serdes.  The RX/TX reset lines
+ * (bits 4/5) are declared in the eth_wan DT node ("rx"/"tx") and pulsed
+ * through the reset framework (see zx2500b_uni_serdes_init).  NOTE:
+ * bit 0 must stay set on this board - clearing it hangs the SoC
+ * (board-verified), so the vendor kernel's "clear bits 0/1" form is NOT
+ * used here; the framework only RMWs the requested bits.
  */
-#define ZX2500B_RST_PULSE_RX		BIT(4)
-#define ZX2500B_RST_PULSE_TX		BIT(5)
+
+/* uni-serdes RX/TX local resets (DTS "rx"/"tx"), grabbed in probe */
+static struct reset_ctl zx2500b_rst_rx;
+static struct reset_ctl zx2500b_rst_tx;
 
 /* reset-settle: 10 x ~4.3 ms (matches the earlier working timing) */
 #define ZX2500B_SD_RST_SETTLE_US	4294
@@ -223,19 +228,28 @@ static int zx2500b_uni_serdes_init(void)
 	bool pll_ok = false, cdr_ok = false;
 
 	/*
-	 * local reset (0x10e10070): pulse bits 4/5 (clear then set).  Bit 0
-	 * is left untouched (clearing it hangs this board).
+	 * local reset (0x10e10070): pulse the RX/TX lines through the
+	 * reset framework (DTS "rx"/"tx" = localrst bits 4/5).  Bit 0 is
+	 * left untouched (clearing it hangs this board).
 	 */
-	writel(readl(ZX2500B_LOCAL_RST) & ~ZX2500B_RST_PULSE_RX,
-	       ZX2500B_LOCAL_RST);
-	writel(readl(ZX2500B_LOCAL_RST) & ~ZX2500B_RST_PULSE_TX,
-	       ZX2500B_LOCAL_RST);
+	{
+		int rr = reset_assert(&zx2500b_rst_rx);
+		int rt = reset_assert(&zx2500b_rst_tx);
+
+		if (rr || rt)
+			printf("zx2500b-eth: serdes reset assert failed: "
+			       "%d/%d\n", rr, rt);
+	}
 	for (i = 0; i < ZX2500B_SD_RST_SETTLE_N; i++)
 		udelay(ZX2500B_SD_RST_SETTLE_US);
-	writel(readl(ZX2500B_LOCAL_RST) | ZX2500B_RST_PULSE_RX,
-	       ZX2500B_LOCAL_RST);
-	writel(readl(ZX2500B_LOCAL_RST) | ZX2500B_RST_PULSE_TX,
-	       ZX2500B_LOCAL_RST);
+	{
+		int rr = reset_deassert(&zx2500b_rst_rx);
+		int rt = reset_deassert(&zx2500b_rst_tx);
+
+		if (rr || rt)
+			printf("zx2500b-eth: serdes reset deassert failed: "
+			       "%d/%d\n", rr, rt);
+	}
 	for (i = 0; i < ZX2500B_SD_RST_SETTLE_N; i++)
 		udelay(ZX2500B_SD_RST_SETTLE_US);
 
@@ -1687,11 +1701,28 @@ static int zx2500b_bring_up(bool loopback)
 	 * this board and it only latches to released in this pre-serdes
 	 * sequence (a plain set of the bit after the serdes init reads
 	 * back 0); the reference's working state ends at 0x1333.
+	 *
+	 * The 0x1303 base is a vendor-proprietary multi-bit absolute
+	 * write (releases bits 0/1/8/9/12, holds 4/5/6 asserted) that the
+	 * per-line reset API cannot express, so it stays a direct write;
+	 * the RX/TX release steps (0x1313 / 0x1333) go through the reset
+	 * framework — electrically identical RMWs on the declared
+	 * "rx"/"tx" lines.
 	 */
 	writel(0x1303, ZX2500B_LOCAL_RST);
 	writel(0x1303, ZX2500B_LOCAL_RST);
-	writel(0x1313, ZX2500B_LOCAL_RST);
-	writel(0x1333, ZX2500B_LOCAL_RST);
+	{
+		int rr = reset_deassert(&zx2500b_rst_rx);
+		int rt;
+
+		if (rr)
+			printf("zx2500b-eth: localrst rx release failed: %d\n",
+			       rr);
+		rt = reset_deassert(&zx2500b_rst_tx);
+		if (rt)
+			printf("zx2500b-eth: localrst tx release failed: %d\n",
+			       rt);
+	}
 	if (ZX_ETH_DEBUG)
 		printf("zx2500b-eth: localrst 0x10e10070=0x%08x\n",
 		       readl(ZX2500B_LOCAL_RST));
@@ -3269,9 +3300,19 @@ struct zx2500b_priv {
 static int zx2500b_eth_probe(struct udevice *dev)
 {
 	struct zx2500b_priv *priv = dev_get_priv(dev);
+	int ret;
 
 	priv->loopback = !!dev_read_u32_default(dev, "zxic,loopback", 0);
 	zx2500b_eth_dev = dev;
+
+	/* uni-serdes RX/TX local resets (DTS "rx"/"tx" = localrst 4/5) */
+	ret = reset_get_by_name(dev, "rx", &zx2500b_rst_rx);
+	if (ret)
+		return ret;
+
+	ret = reset_get_by_name(dev, "tx", &zx2500b_rst_tx);
+	if (ret)
+		return ret;
 
 	return 0;
 }
