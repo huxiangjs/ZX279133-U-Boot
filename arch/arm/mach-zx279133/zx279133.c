@@ -26,6 +26,7 @@
 #include <asm/armv8/mmu.h>
 #include <mach/zx279133.h>
 #include <zx279133_board.h>
+#include <zx279133_gephy_eth.h>
 
 /*
  * save_boot_params: executed as the very first instructions after
@@ -296,11 +297,18 @@ static void zx_probe_uclass(enum uclass_id id)
  * LEDs (drive each LED to its default-state; the LED driver matches
  * the board VID against its container).  Without this trigger they
  * would bind but never probe.
+ *
+ * Finally run the boot-time GEPHY auto-port selection: probe MDIO0
+ * (GEPHY bring-up), poll the built-in ports for the first link-up and
+ * export it as 'ethprime' so eth_initialize() makes it the active
+ * device -- no manual 'setenv ethact' after a cable change (see
+ * include/zx279133_gephy_eth.h for the full contract).
  */
 int board_late_init(void)
 {
 	zx_board_info_init();
 	zx_probe_uclass(UCLASS_WDT);
 	zx_probe_uclass(UCLASS_LED);
+	zx_gephy_autoport_select();
 	return 0;
 }

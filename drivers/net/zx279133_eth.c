@@ -3141,6 +3141,117 @@ static int zx_gephy_get_link(struct zx_gephy_eth_priv *priv)
 }
 
 /* ------------------------------------------------------------------- */
+/* boot-time automatic port selection                                   */
+/* ------------------------------------------------------------------- */
+
+/*
+ * Link-negotiation poll window: the MDIO bring-up that this function
+ * triggers holds the GEPHYs in reset, and 1000BASE-X negotiation takes
+ * ~2-3 s after that, so poll for the first link-up with an early exit
+ * ((ZX_AUTOPORT_ROUNDS - 1) * ZX_AUTOPORT_POLL_MS of polling budget).
+ * The worst case (no cable anywhere) adds that much to the boot time.
+ */
+#define ZX_AUTOPORT_ROUNDS	8
+#define ZX_AUTOPORT_POLL_MS	500
+
+/*
+ * Boot-time automatic port selection, called from board_late_init():
+ *
+ * Probe MDIO0 -- which runs the GEPHY bring-up (pin-mux, PHY power /
+ * reset, per-PHY init) -- then poll the clause-22 status register
+ * (0x1a, link bit 6) of every built-in GEPHY port in eth-device
+ * order.  The first port that comes up is exported as 'ethprime',
+ * which eth_initialize() (later, in initr_net) consumes: it sets that
+ * port as the active device, syncs 'ethact' to it and marks it
+ * [PRIME] on the 'Net:' line.  This makes the common case "power on ->
+ * use the port that is actually cabled" work with no manual
+ * 'setenv ethact', and it stays consistent with the NPPT one-port-
+ * per-boot egress behaviour: only the selected port is ever started.
+ *
+ * The link check is a direct register read -- no 0x1e trigger dance
+ * like zx_gephy_get_link() does: the direct read is what 'mdio read'
+ * issues and it is board-verified to track the cable state reliably,
+ * and a pure read has no side effects across the poll rounds.  0xffff
+ * (bus floating / PHY not answering) is rejected as no-link.
+ *
+ * The 2.5G WAN port carries no 'zxic,mac-id' property and is skipped
+ * by the scan -- its bring-up (serdes + external PHY + egress arming)
+ * is manual ('zx2500b up').  Set the 'zx_autop' environment variable
+ * to "0" to disable the scan.
+ */
+int zx_gephy_autoport_select(void)
+{
+	const char *autop = env_get("zx_autop");
+	struct udevice *mdio = NULL;
+	const struct mdio_ops *mdio_ops;
+	struct udevice *dev, *sel_dev = NULL;
+	int sel_gephy = -1, sel_speed = 0, sel_duplex = 0;
+	int rounds;
+	char name[16];
+
+	if (autop && !strcmp(autop, "0"))
+		return 0;
+
+	if (uclass_get_device(UCLASS_MDIO, 0, &mdio)) {
+		printf("zx279133-eth: autoport: MDIO0 probe failed, "
+		       "keeping default\n");
+		return -EIO;
+	}
+	mdio_ops = device_get_ops(mdio);
+
+	for (rounds = 0; rounds < ZX_AUTOPORT_ROUNDS && !sel_dev; rounds++) {
+		uclass_first_device_check(UCLASS_ETH, &dev);
+		while (dev) {
+			int mac_id = dev_read_u32_default(dev, "zxic,mac-id", -1);
+
+			if (mac_id >= 0 && mac_id <= 3) {
+				int gephy = ZX_GEPHY_MDIO_ADDR0 + mac_id;
+				int val = mdio_ops->read(mdio, gephy,
+							 MDIO_DEVAD_NONE,
+							 ZX_GEPHY_REG_STATUS);
+
+				if (val >= 0 && val != 0xffff &&
+				    (val & ZX_GEPHY_STATUS_LINK)) {
+					sel_dev = dev;
+					sel_gephy = gephy;
+					switch (FIELD_GET(ZX_GEPHY_STATUS_SPEED_MASK,
+							  val)) {
+					case ZX_GEPHY_SPEED_1000:
+						sel_speed = 1000;
+						break;
+					case ZX_GEPHY_SPEED_100:
+						sel_speed = 100;
+						break;
+					default:
+						sel_speed = 10;
+						break;
+					}
+					sel_duplex = !!(val & ZX_GEPHY_STATUS_DUPLEX);
+					break;
+				}
+			}
+			uclass_next_device_check(&dev);
+		}
+		if (!sel_dev && rounds + 1 < ZX_AUTOPORT_ROUNDS)
+			mdelay(ZX_AUTOPORT_POLL_MS);
+	}
+
+	if (!sel_dev) {
+		printf("zx279133-eth: autoport: no link up within %d ms, "
+		       "keeping default\n",
+		       (ZX_AUTOPORT_ROUNDS - 1) * ZX_AUTOPORT_POLL_MS);
+		return -ENOLINK;
+	}
+
+	sprintf(name, "eth%d", dev_seq(sel_dev));
+	env_set("ethprime", name);
+	printf("zx279133-eth: autoport: %s (gephy 0x%02x) link up %dM %s"
+	       " -> ethprime\n", name, sel_gephy, sel_speed,
+	       sel_duplex ? "FDX" : "HDX");
+	return 0;
+}
+
+/* ------------------------------------------------------------------- */
 /* IDM data plane                                                      */
 /* ------------------------------------------------------------------- */
 
