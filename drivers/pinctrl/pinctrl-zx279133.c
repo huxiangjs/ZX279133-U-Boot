@@ -17,12 +17,18 @@
  *   spifc     pins 52-57 (p3-9..p4-1), mux 1
  *   pwm       pins 8/9 (p0-8/p0-9) mux 1, pins 12/13 (p0-12/p0-13) mux 2
  *   mdio      vendor-private GEPHY bring-up mux: p2-0/p2-1 -> 0 (MDIO1
- *             lines), p2-10 -> 2, p2-11 -> 4, p2-12 -> 1 (MDIO0 lines)
+ *             lines), p2-10 -> 2, p2-11 -> 3, p2-12 -> 1.  p2-11 = 3 is
+ *             the value the vendor's GEPHY bring-up leaves on that pin
+ *             and the external 2.5G PHY (RTL8221B, on MDIO1) only answers
+ *             MDIO with; mux 4 here leaves the PHY dark on MDIO1
+ *             (board-verified: p2-11=3 -> PHY ID 0x001cc849, =4 -> 0xffff).
  *   mdio-clr  vendor-private: p4-2..p4-5 -> 0 (secondary pin-mux clear)
- *   wan       vendor-private 2.5G WAN egress mux: p3-0..p3-5 -> 2 and
- *             p2-11 -> 0 (the vendor clears bits 16:17 of the bank-2
- *             register; at WAN-up time p2-11 holds 4 from the GEPHY
- *             bring-up, so a full-field write of 0 is equivalent)
+ *   wan       vendor-private 2.5G WAN egress mux: p3-0..p3-5 -> 2 only.
+ *             The vendor WAN branch (chip 0x4425d/de) masks the bank-2
+ *             register with 0xff03ffff, which keeps p2-11 (bits 15-17) and
+ *             clears only p2-12..p2-17 (bits 18-23); it never re-muxes
+ *             p2-11, so this state must leave p2-11 untouched (the 2.5G
+ *             PHY needs it held at the GEPHY bring-up value of 3).
  *
  * Consumers select these through the standard DT state mechanism:
  * a peripheral node with pinctrl-names/pinctrl-N pointing at a state
@@ -126,7 +132,7 @@ static int zx_pinctrl_func_value(enum zx_pinctrl_func func, unsigned pin)
 		if (pin == 35)			/* p2-10 */
 			return 2;
 		if (pin == 36)			/* p2-11 */
-			return 4;
+			return 3;
 		if (pin == 37)			/* p2-12 */
 			return 1;
 		return -1;
@@ -135,8 +141,6 @@ static int zx_pinctrl_func_value(enum zx_pinctrl_func func, unsigned pin)
 	case ZX_FUNC_WAN:
 		if (pin >= 43 && pin <= 48)	/* p3-0..p3-5 */
 			return 2;
-		if (pin == 36)			/* p2-11 */
-			return 0;
 		return -1;
 	default:
 		return -1;
