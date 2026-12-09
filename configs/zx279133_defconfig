@@ -16,11 +16,12 @@ CONFIG_SYS_TEXT_BASE=0x88000000
 # loading at 0x89000000 keeps clear of the running image.
 CONFIG_SYS_LOAD_ADDR=0x89000000
 # Malloc pool size (dynamic allocation) — also a Kconfig option now.
-# 16 MiB: the IDM ring/buffer region (~9.34 MiB, allocated dynamically from
-# this pool by the ethernet driver) plus headroom for everything else (env,
-# fdt, dm devices).  The pool sits below the relocated image, so a large
-# pool keeps the IDM region high in DDR, clear of the low load region.
-CONFIG_SYS_MALLOC_LEN=0x1000000
+# 64 MiB: the IDM ring/buffer region (~9.34 MiB), the NPPT BMU window
+# (15 MiB) and the SE-hash window (16 MiB) are all allocated dynamically
+# from this pool (~41 MiB total, pinned) plus headroom for everything else
+# (env, fdt, dm devices).  The pool sits below the relocated image, so a
+# large pool keeps these regions high in DDR, clear of the low load region.
+CONFIG_SYS_MALLOC_LEN=0x4000000
 # Console prompt — SoC-identifying and board-agnostic: the image may run
 # on any ZX279133-family board, and board identification lives in the
 # runtime VID / board_info mechanism, not in the prompt or the model.

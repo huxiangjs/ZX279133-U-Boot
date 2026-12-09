@@ -33,6 +33,7 @@
 #include <linux/types.h>
 #include <linux/printk.h>
 #include <linux/string.h>
+#include <malloc.h>
 #include <asm/global_data.h>
 #include <asm/io.h>
 #include <asm/barriers.h>
@@ -56,13 +57,17 @@
 #define ZX_TM_PON_ROUTE		0x17000080UL
 
 /*
- * The NPPT-internal buffer pool (BMU) lives in a dedicated DRAM window just
- * past the IDM ring / pool region (which ends near 0x90958000).  The window
- * holds the BPPE index tables, the normal and jumbo buffer pools and the
- * descriptor pool, sized as the reference requires.
+ * The NPPT-internal buffer pool (BMU) lives in a dedicated DRAM window
+ * allocated from the malloc pool (zx_tm_mem_alloc, pinned — same pattern
+ * as the IDM region).  The window holds the BPPE index tables, the normal
+ * and jumbo buffer pools and the descriptor pool, sized as the reference
+ * requires.
  */
-#define ZX_TM_BMU_BASE		0x90a00000UL
 #define ZX_TM_BMU_SIZE		0x00f00000UL
+
+/* dynamic DRAM windows (see zx_tm_mem_alloc) */
+static phys_addr_t zx_tm_bmu_mem;
+static phys_addr_t zx_tm_hash_mem;
 
 /* ------------------------------------------------------------------ */
 /* register map (offsets from the NPPT base unless noted)            */
@@ -245,11 +250,7 @@
 #define ZX_TM_SE_ALG_HASH_DEPTH0	0x50280
 #define ZX_TM_SE_ALG_HASH_DEPTH1	0x50284
 #define ZX_TM_SE_HASH_WORDS		8
-/* the 16 MiB hash window: the reference's reserved-memory location, which
- * is inside the 512 MiB DRAM and clear of the IDM region (0x90000000+) and
- * of the runtime image (top of DRAM)
- */
-#define ZX_TM_SE_HASH_BASE		0x9e100000UL
+/* the 16 MiB hash window: allocated from the malloc pool (zx_tm_mem_alloc) */
 #define ZX_TM_SE_HASH_SIZE		0x01000000UL
 
 /* VLAN action table (SDT0), via SMMU0 */
@@ -325,7 +326,7 @@ static void zx_tm_dma(void)
 static void zx_tm_bmu(void)
 {
 	u64 base = ZX_TM_NPPT_BASE;
-	u64 bmu_base = ZX_TM_BMU_BASE;
+	u64 bmu_base = zx_tm_bmu_mem;
 	u64 normal_base = bmu_base + ZX_TM_BMU_BPPE_SIZE;
 	u64 jumbo_base = normal_base +
 		(u64)ZX_TM_BMU_NORMAL_COUNT * ZX_TM_BMU_NORMAL_SIZE;
@@ -706,11 +707,11 @@ static void zx_tm_se_frontend(void)
 static void zx_tm_se_hash(void)
 {
 	u64 base = ZX_TM_PPS_BASE;
-	u32 hash_base = (u32)(ZX_TM_SE_HASH_BASE >> 12);
+	u32 hash_base = (u32)(zx_tm_hash_mem >> 12);
 	u32 crc, bulk;
 	unsigned int i;
 
-	memset((void *)(ulong)ZX_TM_SE_HASH_BASE, 0, ZX_TM_SE_HASH_SIZE);
+	memset((void *)(uintptr_t)zx_tm_hash_mem, 0, ZX_TM_SE_HASH_SIZE);
 	/* publish the empty hash window before enabling hardware lookups */
 	wmb();
 
@@ -738,10 +739,49 @@ static void zx_tm_se_hash(void)
  * programmed here (the SDET / PON soft-reset of the reference is omitted --
  * see the file header).
  */
+#define ZX_TM_MEM_ALIGN		0x10000	/* 64 KiB */
+
+/*
+ * Allocate the BMU and SE-hash DRAM windows from the malloc pool and latch
+ * their bases.  Runs once (guarded); the windows are pinned for the
+ * lifetime of the network stack (never freed).  U-Boot maps DRAM identity
+ * (virtual == physical), so the malloc pointers are directly usable as the
+ * physical bases the NPPT BMU / PPS SMMU1 registers expect.
+ */
+static int zx_tm_mem_alloc(void)
+{
+	void *p1, *p2;
+
+	if (zx_tm_bmu_mem && zx_tm_hash_mem)
+		return 0;	/* already allocated */
+
+	p1 = malloc(ZX_TM_BMU_SIZE + ZX_TM_MEM_ALIGN);
+	p2 = malloc(ZX_TM_SE_HASH_SIZE + ZX_TM_MEM_ALIGN);
+	if (!p1 || !p2)
+		return -ENOMEM;
+
+	zx_tm_bmu_mem = ((phys_addr_t)(uintptr_t)p1 + ZX_TM_MEM_ALIGN - 1) &
+		~((phys_addr_t)ZX_TM_MEM_ALIGN - 1);
+	zx_tm_hash_mem = ((phys_addr_t)(uintptr_t)p2 + ZX_TM_MEM_ALIGN - 1) &
+		~((phys_addr_t)ZX_TM_MEM_ALIGN - 1);
+
+	printf("zx279133-tm: BMU window @ 0x%08lx (%u KiB, malloc), "
+	       "SE hash window @ 0x%08lx (%u KiB, malloc)\n",
+	       (unsigned long)zx_tm_bmu_mem, (unsigned)(ZX_TM_BMU_SIZE >> 10),
+	       (unsigned long)zx_tm_hash_mem, (unsigned)(ZX_TM_SE_HASH_SIZE >> 10));
+
+	return 0;
+}
+
 void zx_tm_prepare(void)
 {
 	u64 base = ZX_TM_NPPT_BASE;
 	u32 sipc = readl(base + ZX_TM_NPPT_SIPC_CFG);
+
+	if (zx_tm_mem_alloc()) {
+		printf("zx279133-tm: ERROR: BMU/hash window alloc failed\n");
+		return;
+	}
 
 	/* SIPC RX-SPA (bits 1:0 = 3) and the RX gap */
 	writel((sipc & 0xfffffffc) | 0x3, base + ZX_TM_NPPT_SIPC_CFG);

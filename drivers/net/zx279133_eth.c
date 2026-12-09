@@ -712,8 +712,8 @@ static phys_addr_t zx_idm_base;
 #define ZX_IDM_ROM_TX_WORD2_FLAG	0x40	/* byte 10: factory CPU-TX flag */
 /*
  * The factory TX pool (ZX_IDM_TX_POOL) holds this many 0x900 B slots; one
- * slot per in-flight frame, rotating.  64 slots (0x90328000..0x90358000)
- * leave room to 0x90568000 (the jumbo pool) and are far beyond the PPU
+ * slot per in-flight frame, rotating.  64 slots leave room to the jumbo
+ * pool (ZX_IDM_JUMBO_POOL) and are far beyond the PPU
  * pipeline depth, so a slot is never overwritten while the engine still
  * reads it.  The reference factory path rotates the same way across its
  * 1024-slot pool.
