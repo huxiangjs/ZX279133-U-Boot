@@ -769,6 +769,20 @@
 		resets = <&localrst 4>, <&localrst 5>;
 		reset-names = "rx", "tx";
 
+		/*
+		 * MDIO0/MDIO1 clocks (LSP1 CRM): the WAN bring-up
+		 * enables them through the clk framework (the same
+		 * references the GEPHY bring-up owns — mdio0 may not
+		 * have probed in a WAN-only boot, so this driver is
+		 * self-sufficient here).
+		 */
+		clocks = <&lsp1_crm ZX_CLK_MDIO0_PCLK>,
+			 <&lsp1_crm ZX_CLK_MDIO0_WCLK>,
+			 <&lsp1_crm ZX_CLK_MDIO1_PCLK>,
+			 <&lsp1_crm ZX_CLK_MDIO1_WCLK>;
+		clock-names = "mdio0_pclk", "mdio0_wclk",
+			      "mdio1_pclk", "mdio1_wclk";
+
 		/* WAN egress pin mux (vendor WAN branch) */
 		pinctrl-names = "wan";
 		pinctrl-0 = <&wan_pins>;

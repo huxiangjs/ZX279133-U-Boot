@@ -28,6 +28,7 @@
 #include <asm/global_data.h>
 #include <dm.h>
 #include <dm/device.h>
+#include <clk.h>
 #include <log.h>
 #include <asm/gpio.h>
 #include <asm/io.h>
@@ -59,8 +60,6 @@
 #define ZX2500B_NPPT_SIPC_CFG		(ZX2500B_NPPT_BASE + 0x4000)
 #define ZX2500B_TOPCRM_BASE		0x10e10000UL
 #define ZX2500B_LOCAL_RST		0x10e10070UL
-#define ZX2500B_LSP1_MDIO0_CLK		0x14f00004UL
-#define ZX2500B_LSP1_MDIO1_CLK		0x14f00008UL
 
 /* SOPC (shared output port controller) per-port send-enable register:
  * bit N arms the egress for PPU port N.  The WAN port is PPU port 6.
@@ -106,11 +105,6 @@
 #define ZX2500B_TOPCRM_SD_GATE		0x44
 #define ZX2500B_TOPCRM_SD_PCLK		BIT(8)
 #define ZX2500B_TOPCRM_SD_50M		BIT(9)
-
-/* LSP1 MDIO clock control value (PCLK+WCLK gated, reset deasserted,
- * WCLK divider ~1.8 MHz) - the same value the GEPHY bring-up uses.
- */
-#define ZX2500B_MDIO_CLK_VAL		0x1381b
 
 /*
  * The 2.5GBASE-X serdes is banked over two register files that the vendor
@@ -1491,6 +1485,44 @@ static void zx2500b_arm_state(const char *tag)
 	       readl(b + 0x00c4), readl(ZX2500B_XMAC0_BASE + 0x2070));
 }
 
+/*
+ * The eth device this driver is bound to (set in probe).  The MDIO clock
+ * references live in the eth_wan DT node, so the clk-framework calls
+ * below (and the command handlers, which have no device argument) need
+ * it.  Only one node uses this compatible, so a single global is safe.
+ */
+static struct udevice *zx2500b_eth_dev;
+
+/*
+ * Enable MDIO clocks through the LSP1 clk framework: enabling each
+ * WCLK reproduces the vendor bring-up pattern (PCLK + WCLK gates,
+ * WCLK-path aux + reset deassert, divider 39 — the exact 0x1381b
+ * register write), see drivers/clk/clk_zx279133.c.  Same pattern as the
+ * GEPHY bring-up in zx279133_mdio.c; idempotent with it (the clocks are
+ * left enabled — the ZX clk driver has no ->rfree).
+ */
+static int zx2500b_mdio_clks_enable(const char *const *names,
+				    unsigned int count)
+{
+	struct clk clk;
+	unsigned int i;
+	int ret;
+
+	if (!zx2500b_eth_dev)
+		return -ENODEV;
+
+	for (i = 0; i < count; i++) {
+		ret = clk_get_by_name(zx2500b_eth_dev, names[i], &clk);
+		if (ret)
+			return ret;
+		ret = clk_enable(&clk);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
 static int zx2500b_bring_up(bool loopback)
 {
 	int ret;
@@ -1506,9 +1538,22 @@ static int zx2500b_bring_up(bool loopback)
 	       (ZX2500B_TOPCRM_SD_PCLK | ZX2500B_TOPCRM_SD_50M),
 	       ZX2500B_TOPCRM_BASE + ZX2500B_TOPCRM_SD_GATE);
 
-	/* MDIO clocks (idempotent with the GEPHY bring-up) */
-	writel(ZX2500B_MDIO_CLK_VAL, ZX2500B_LSP1_MDIO0_CLK);
-	writel(ZX2500B_MDIO_CLK_VAL, ZX2500B_LSP1_MDIO1_CLK);
+	/* MDIO clocks through the clk framework (idempotent with the
+	 * GEPHY bring-up, which owns the same clocks) */
+	{
+		static const char *const mdio_clks[] = {
+			"mdio0_pclk", "mdio0_wclk",
+			"mdio1_pclk", "mdio1_wclk",
+		};
+
+		ret = zx2500b_mdio_clks_enable(mdio_clks,
+					       ARRAY_SIZE(mdio_clks));
+		if (ret) {
+			printf("zx2500b-eth: MDIO clock enable failed: %d\n",
+			       ret);
+			return ret;
+		}
+	}
 
 	/*
 	 * PPU / NPPT global engine bring-up, while the XMAC0 is still in
@@ -2866,7 +2911,17 @@ static int do_zx2500b(struct cmd_tbl *cmdtp, int flag, int argc,
 		int phy = ZX2500B_8221B_PHY;
 
 		/* MDIO1 clock (idempotent with the bring-up) */
-		writel(ZX2500B_MDIO_CLK_VAL, ZX2500B_LSP1_MDIO1_CLK);
+		{
+			static const char *const mdio1_clks[] = {
+				"mdio1_pclk", "mdio1_wclk",
+			};
+
+			ret = zx2500b_mdio_clks_enable(mdio1_clks,
+						       ARRAY_SIZE(mdio1_clks));
+			if (ret)
+				printf("zx2500b-eth: MDIO1 clock enable "
+				       "failed: %d\n", ret);
+		}
 
 		if (argc > 2 && !strcmp(argv[2], "lb")) {
 			int on = simple_strtol(argv[3], NULL, 16);
@@ -3210,6 +3265,7 @@ static int zx2500b_eth_probe(struct udevice *dev)
 	struct zx2500b_priv *priv = dev_get_priv(dev);
 
 	priv->loopback = !!dev_read_u32_default(dev, "zxic,loopback", 0);
+	zx2500b_eth_dev = dev;
 
 	return 0;
 }
