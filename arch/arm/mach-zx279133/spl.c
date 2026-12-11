@@ -49,7 +49,6 @@
 
 #include <errno.h>
 #include <linux/types.h>
-#include <linux/printk.h>
 #include <linux/string.h>
 #include <asm/global_data.h>
 #include <asm/system.h>
@@ -149,13 +148,11 @@ static int spl_nand_probe(void)
 
 	ret = uclass_get_device(UCLASS_SPI, 0, &spi_dev);
 	if (ret) {
-		printf("SPL: SPI controller not found (%d)\n", ret);
 		return ret;
 	}
 
 	ret = uclass_get_device(UCLASS_MTD, 0, &mtd_dev);
 	if (ret) {
-		printf("SPL: MTD device not found (%d)\n", ret);
 		return ret;
 	}
 
@@ -288,15 +285,11 @@ static int spl_load_zx_nand(struct spl_image_info *spl_image,
 	if (ret)
 		return ret;
 
-	printf("SPL: loading BL31 from NAND 0x%x -> %p\n",
-	       SPL_NAND_OFF_BL31, (void *)SPL_DDR_BL31);
 	ret = spl_nand_read((void *)SPL_DDR_BL31, SPL_NAND_OFF_BL31,
 			    SPL_BL31_SIZE);
 	if (ret)
 		return ret;
 
-	printf("SPL: loading proper from NAND 0x%x -> %p\n",
-	       SPL_NAND_OFF_PROPER, (void *)SPL_DDR_PROPER);
 	ret = spl_nand_read((void *)SPL_DDR_PROPER, SPL_NAND_OFF_PROPER,
 			    SPL_PROPER_SIZE);
 	if (ret)
