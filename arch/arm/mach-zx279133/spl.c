@@ -32,18 +32,19 @@
  * directly at EL3 with the params in x0, and BL31 in turn enters U-Boot
  * proper at EL2.
  *
- * The vendor first stage leaves the EL3 translation mechanism enabled
- * with its own (incomplete - only the ranges boot0 itself used) tables
- * and a populated TLB (see lowlevel_init()).  SPL's lowlevel_init() runs
- * at EL3 and turns that MMU off (clears SCTLR_EL3.M + invalidates the
- * TLB); SPL then runs MMU-off throughout and never enables caches or the
- * MMU itself (the stock board_f path does not do so for SPL; the
- * spl_invoke_atf() -> bl31_entry() jump even calls dcache_disable(),
- * handing BL31 a clean MMU-off / cache-off state).  The vendor EL3-only
- * register writes in lowlevel_init()
- * (sctlr_el3 / cntfrq_el0 / CPUECTLR SMPEN) are gated on CurrentEL ==
- * EL3 — in this chain the SPL is the EL3 stage, and U-Boot proper (which
- * also calls lowlevel_init()) now enters at EL2 under BL31.
+ * RE-verified (2026-12-11): the vendor first stage (boot0) does NOT
+ * enable the EL3 MMU — a full disassembly of boot0.bin has no
+ * SCTLR/TTBR/TCR/MAIR access at all (see lowlevel_init()).  SPL's
+ * lowlevel_init() runs at EL3 and its MMU-off block is defensive (a
+ * guarded no-op when SCTLR_EL3.M is already clear); SPL then runs
+ * MMU-off throughout and never enables caches or the MMU itself (the
+ * stock board_f path does not do so for SPL; the spl_invoke_atf() ->
+ * bl31_entry() jump even calls dcache_disable(), handing BL31 a clean
+ * MMU-off / cache-off state).  The vendor EL3-only register writes in
+ * lowlevel_init() (sctlr_el3 / cntfrq_el0 / CPUECTLR SMPEN) are gated
+ * on CurrentEL == EL3 — in this chain the SPL is the EL3 stage, and
+ * U-Boot proper (which also calls lowlevel_init()) now enters at EL2
+ * under BL31.
  */
 
 #include <errno.h>

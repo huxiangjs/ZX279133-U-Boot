@@ -47,28 +47,28 @@ int lowlevel_init(void)
 	unsigned int el = current_el();
 
 	/*
-	 * The vendor first stage leaves the EL3 translation mechanism
-	 * enabled (SCTLR_EL3.M = 1) together with its own translation
-	 * tables and a populated TLB.  U-Boot's cache-enable path
-	 * (dcache_enable()) sees CR_M already set and skips the whole
-	 * mmu_setup() step, so U-Boot's own page tables (built from
-	 * mem_map) would never be installed and the CPU would keep
-	 * translating every access with the vendor's tables - which only
-	 * cover the ranges the vendor itself used.
+	 * RE-verified (2026-12-11): the vendor first stage (boot0, file
+	 * 0x0-0x20000) does NOT enable the EL3 MMU.  A full disassembly
+	 * of boot0.bin contains no SCTLR/TTBR/TCR/MAIR access at all
+	 * (its only system-register writes are VBAR_ELx + PMCR at the
+	 * entry trampoline), so boot0 never turns translation on.  The
+	 * earlier premise that boot0 left SCTLR_EL3.M = 1 with its own
+	 * tables and a populated TLB was wrong.
 	 *
-	 * Restore the clean "MMU off" state that dcache_enable() expects:
-	 * write back any dirty cache lines (they would otherwise be lost
-	 * by the later invalidate_dcache_all()), disable the EL3
-	 * translation mechanism, and clear the stale TLB entries.
-	 * dcache_enable() then builds and installs U-Boot's tables for
-	 * real.
+	 * The MMU-off block below is therefore defensive: it is guarded
+	 * by `if (sctlr & CR_M)`, so it is a no-op in the current chain
+	 * (M is already clear).  Its role is to guarantee the clean
+	 * "MMU off" state that dcache_enable() expects before it builds
+	 * and installs U-Boot's own tables (from mem_map): write back
+	 * any dirty cache lines, clear SCTLR_EL3.M if it is somehow set,
+	 * and invalidate the TLB.
 	 *
 	 * Only valid at EL3: with the BL31 chain (boot0 -> SPL -> BL31 ->
 	 * proper) U-Boot proper enters at EL2, where sctlr_el3 is not
-	 * accessible (UNDEF).  The EL3 MMU was already turned off by this
-	 * same lowlevel_init() when SPL ran it at EL3 (BL31 ships MMU-off
-	 * and never touches SCTLR_EL3.M), and BL31 enters proper with
-	 * caches/MMU off, so there is nothing to undo at EL2.
+	 * accessible (UNDEF).  The EL3 stage (SPL) ran this same
+	 * lowlevel_init() at EL3; BL31 ships MMU-off and never touches
+	 * SCTLR_EL3.M, and BL31 enters proper with caches/MMU off, so
+	 * there is nothing to undo at EL2.
 	 */
 	flush_dcache_all();
 
