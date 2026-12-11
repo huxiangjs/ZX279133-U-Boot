@@ -101,51 +101,6 @@ DECLARE_GLOBAL_DATA_PTR;
 #define BOOT_DEVICE_ZX_NAND	0x5a584e44	/* "ZXND" */
 
 /*
- * Earliest possible console: raw PL011-style UART0 at 0x10d0d000, the
- * same register map the driver uses (boot0 already has it clocked at
- * 25 MHz / 115200 8N1).  Used by spl_early_debug() below — a marker
- * printed here proves the SPL was entered at all (before any DM / DTB /
- * relocation code runs), which is the only way to tell "SPL dead on
- * arrival" from "SPL dies later" when the board goes silent after
- * boot0's "ddr init ok".
- */
-#define SPL_UART0_BASE		0x10d0d000UL
-#define SPL_UART_DR		0x04
-#define SPL_UART_FR		0x14
-#define SPL_UART_IBRD		0x24
-#define SPL_UART_FBRD		0x28
-#define SPL_UART_LCRH		0x30
-#define SPL_UART_CR		0x34
-
-static void spl_early_putc(char c)
-{
-	unsigned long timeout = 100000;
-
-	while (readl(SPL_UART0_BASE + SPL_UART_FR) & (1 << 5)) /* TXFF */
-		if (--timeout == 0)
-			return;
-	writel((unsigned int)c, SPL_UART0_BASE + SPL_UART_DR);
-}
-
-static void spl_early_puts(const char *s)
-{
-	while (*s)
-		spl_early_putc(*s++);
-}
-
-/*
- * Print a milestone marker through the raw UART.  Called from the
- * earliest SPL hooks (spl_board_init) so that a silent board can be
- * bisected: no marker at all = SPL never ran / died before this point.
- */
-void spl_early_debug(const char *msg)
-{
-	spl_early_puts("SPL: ");
-	spl_early_puts(msg);
-	spl_early_putc('\n');
-}
-
-/*
  * dram_init / dram_init_banksize live in zx279133.c (shared by both
  * phases — the mach dir is built for SPL and proper alike).  DDR is
  * 0x80000000 + 512 MiB, set up by the vendor first stage before SPL
@@ -159,15 +114,6 @@ void spl_early_debug(const char *msg)
 u32 spl_boot_device(void)
 {
 	return BOOT_DEVICE_ZX_NAND;
-}
-
-/*
- * Earliest board hook in board_init_r (before DM / driver probing):
- * prints a raw-UART milestone so a silent board can be bisected.
- */
-void spl_board_init(void)
-{
-	spl_early_debug("board_init_r reached");
 }
 
 /*
@@ -309,7 +255,6 @@ static int spl_nand_read(void *dst, loff_t offs, size_t len)
 			 * enough to diagnose the rest.  A production
 			 * loader would map around bad blocks instead.
 			 */
-			spl_early_debug("read failed, filling 0xFF");
 			memset(dst + done, 0xff, chunk);
 			cur += chunk;
 			done += chunk;
@@ -337,7 +282,6 @@ static int spl_load_zx_nand(struct spl_image_info *spl_image,
 	if (ret)
 		return ret;
 
-	spl_early_debug("loader: loading BL31");
 	printf("SPL: loading BL31 from NAND 0x%x -> %p\n",
 	       SPL_NAND_OFF_BL31, (void *)SPL_DDR_BL31);
 	ret = spl_nand_read((void *)SPL_DDR_BL31, SPL_NAND_OFF_BL31,
@@ -345,15 +289,12 @@ static int spl_load_zx_nand(struct spl_image_info *spl_image,
 	if (ret)
 		return ret;
 
-	spl_early_debug("loader: loading proper");
 	printf("SPL: loading proper from NAND 0x%x -> %p\n",
 	       SPL_NAND_OFF_PROPER, (void *)SPL_DDR_PROPER);
 	ret = spl_nand_read((void *)SPL_DDR_PROPER, SPL_NAND_OFF_PROPER,
 			    SPL_PROPER_SIZE);
 	if (ret)
 		return ret;
-
-	spl_early_debug("loader: images loaded");
 
 	spl_image->entry_point = SPL_DDR_BL31;
 	spl_image->os = IH_OS_ARM_TRUSTED_FIRMWARE;
@@ -378,22 +319,5 @@ struct bl_params *bl2_plat_get_bl31_params_v2(ulong bl32_entry,
 					      ulong bl33_entry,
 					      ulong fdt_addr)
 {
-	u64 sctlr;
-
-	/*
-	 * Bring-up diagnostic: this runs immediately before bl31_entry()
-	 * jumps to BL31.  A marker here proves the SPL reached the handoff;
-	 * the SCTLR_EL3 readout shows the MMU/cache state BL31 is entered
-	 * with (BL31 !RESET_TO_BL31 expects a clean, MMU-off SCTLR_EL3 --
-	 * dcache_disable() in bl31_entry() clears CR_C|CR_M only when CR_C
-	 * is set, so print what is actually there).
-	 */
-	asm volatile("mrs %0, sctlr_el3" : "=r"(sctlr));
-	spl_early_debug("atf: building bl31 params");
-	spl_early_debug((sctlr & 0x1) ? "atf: SCTLR_EL3.M=1 MMU ON"
-				      : "atf: SCTLR_EL3.M=0 MMU off");
-	spl_early_debug((sctlr & 0x4) ? "atf: SCTLR_EL3.C=1 dcache ON"
-				      : "atf: SCTLR_EL3.C=0 dcache off");
-
 	return bl2_plat_get_bl31_params_v2_default(0, SPL_DDR_PROPER, 0);
 }
