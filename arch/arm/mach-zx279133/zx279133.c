@@ -43,46 +43,23 @@ void save_boot_params(void)
 int lowlevel_init(void)
 {
 	uint32_t reg;
-	u64 sctlr;
 	unsigned int el = current_el();
 
 	/*
-	 * RE-verified (2026-12-11): the vendor first stage (boot0, file
-	 * 0x0-0x20000) does NOT enable the EL3 MMU.  A full disassembly
-	 * of boot0.bin contains no SCTLR/TTBR/TCR/MAIR access at all
-	 * (its only system-register writes are VBAR_ELx + PMCR at the
-	 * entry trampoline), so boot0 never turns translation on.  The
-	 * earlier premise that boot0 left SCTLR_EL3.M = 1 with its own
-	 * tables and a populated TLB was wrong.
+	 * The EL3 translation mechanism is OFF here and stays off — there
+	 * is nothing to undo.  Board-measured (2026-12-11, raw-UART dump
+	 * in the SPL path): at lowlevel_init SCTLR_EL3.M = 0, TCR_EL3 = 0
+	 * and TTBR0_EL3 is garbage, i.e. the bootrom never built an EL3
+	 * translation regime at all.  This matches the static RE: boot0.bin
+	 * and start.S contain no SCTLR/TTBR/TCR/MAIR access, so nothing
+	 * between the bootrom and here ever turns translation on (and with
+	 * the cache off there are no dirty lines to flush).  An earlier
+	 * revision carried a defensive "clear the inherited EL3 MMU" branch
+	 * here; the measurement proved it dead and it was removed.
 	 *
-	 * The MMU-off block below is therefore defensive: it is guarded
-	 * by `if (sctlr & CR_M)`, so it is a no-op in the current chain
-	 * (M is already clear).  Its role is to guarantee the clean
-	 * "MMU off" state that dcache_enable() expects before it builds
-	 * and installs U-Boot's own tables (from mem_map): write back
-	 * any dirty cache lines, clear SCTLR_EL3.M if it is somehow set,
-	 * and invalidate the TLB.
-	 *
-	 * Only valid at EL3: with the BL31 chain (boot0 -> SPL -> BL31 ->
-	 * proper) U-Boot proper enters at EL2, where sctlr_el3 is not
-	 * accessible (UNDEF).  The EL3 stage (SPL) ran this same
-	 * lowlevel_init() at EL3; BL31 ships MMU-off and never touches
-	 * SCTLR_EL3.M, and BL31 enters proper with caches/MMU off, so
-	 * there is nothing to undo at EL2.
+	 * U-Boot proper reaches this at EL2 under the BL31 chain and
+	 * enables its own MMU via dcache_enable()/mmu_setup() (mem_map).
 	 */
-	flush_dcache_all();
-
-	if (el == 3) {
-		asm volatile("mrs %0, sctlr_el3" : "=r"(sctlr));
-		if (sctlr & CR_M) {
-			asm volatile("msr sctlr_el3, %0" : : "r"(sctlr & ~(u64)CR_M)
-				   : "memory");
-			asm volatile("isb" ::: "memory");
-			__asm_invalidate_tlb_all();
-			asm volatile("dsb sy" ::: "memory");
-			asm volatile("isb" ::: "memory");
-		}
-	}
 
 	/*
 	 * DRAM / caches are already set up by the earlier stage.
