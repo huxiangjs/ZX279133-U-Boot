@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0+
+/*
+ * ZX279133 U-Boot device-tree additions.
+ *
+ * Merged into arch/arm/dts/zx279133.dts by the dtc rule
+ * (scripts/Makefile.lib u_boot_dtsi_options).  The SPL device tree
+ * (spl/dt-spl.dtb) is fdtgrep-filtered from the full dt.dtb: only nodes
+ * carrying bootph-all survive (plus /chosen and the referenced aliases).
+ * The SPL needs the console UART, the SFC controller and the SPI NAND
+ * behind it to load BL31 + U-Boot proper (see
+ * arch/arm/mach-zx279133/spl.c).
+ */
+
+&uart0 {
+	bootph-all;
+};
+
+&spifc {
+	bootph-all;
+};
+
+&flash {
+	bootph-all;
+};

@@ -188,3 +188,52 @@ CONFIG_ZX279133_2500B_ETH=y
 # The EFI loader defaults to y on armv8 (lib/efi_loader/Kconfig); the
 # bootrom and first stage have no UEFI path, so disable it explicitly.
 # CONFIG_EFI_LOADER is not set
+
+# ---------------------------------------------------------------------------
+# SPL: boot0 (vendor first stage) -> SPL -> BL31 (TF-A, EL3) -> U-Boot
+# proper (EL2).  The SPL loads BL31 + proper from fixed NAND offsets
+# through the SFC + SPI NAND (arch/arm/mach-zx279133/spl.c), then
+# spl_invoke_atf() enters BL31 with v2 bl_params.  BL31 lives in the
+# top 1 MiB slot of DDR (SYS_MEM_TOP_HIDE); proper re-loads at
+# 0x88000000 and relocates below it.  See the spl.c header comment.
+# ---------------------------------------------------------------------------
+CONFIG_SPL=y
+CONFIG_SPL_TEXT_BASE=0x88000000
+# The SPL runs from DDR (the boot0 phase-2 slot); cap its text+data at
+# 512 KiB so the armv8 SPL linker script's .sram region (IMAGE_MAX_SIZE)
+# has a concrete length.
+CONFIG_SPL_MAX_SIZE=0x80000
+# ARM64 implies SPL_SEPARATE_BSS: the SPL BSS lives in its own DDR slot
+# (the armv8 SPL linker script carves a .sdram region for it).  The SPL
+# runs at 0x88000000 (the boot0 phase-2 slot); BSS goes just above the
+# SPL image with 512 KiB headroom.
+CONFIG_SPL_HAS_BSS_LINKER_SECTION=y
+CONFIG_SPL_BSS_START_ADDR=0x88080000
+CONFIG_SPL_BSS_MAX_SIZE=0x80000
+CONFIG_SPL_OF_CONTROL=y
+# SPL_ATF depends on SPL_LOAD_FIT && !SPL_FIT_IMAGE_TINY (stock Kconfig);
+# SPL_LOAD_FIT in turn sits inside the "if FIT" block (boot/Kconfig), so
+# CONFIG_FIT must be on.  The FIT machinery is dead weight for this board
+# (the SPL loads raw images), but Phase 1 keeps it for zero stock diff —
+# slim later if the SPL size demands it.
+CONFIG_FIT=y
+CONFIG_SPL_LOAD_FIT=y
+CONFIG_SPL_ATF=y
+CONFIG_SPL_ATF_LOAD_IMAGE_V2=y
+# The top 1 MiB of DDR is reserved for BL31 (the SPL carves it out of
+# gd->ram_top, so proper relocates below 0x9ff00000).
+CONFIG_SYS_MEM_TOP_HIDE=0x100000
+# SPL console + DM + device tree (the SFC/spinand nodes are fdtgrep'd
+# into spl/dt-spl.dtb via bootph-all)
+CONFIG_SPL_SERIAL=y
+CONFIG_SPL_DM=y
+CONFIG_SPL_SPI=y
+CONFIG_SPL_DM_SPI=y
+CONFIG_SPL_MTD=y
+CONFIG_SPL_MTD_SPI_NAND=y
+# SPL base libraries: common/ (image format helpers used by spl_atf.c's
+# FIT fallback path) + generic libs (printf, fdt, time); malloc_simple
+# for the DM core's allocations (no dlmalloc in SPL).
+CONFIG_SPL_LIBCOMMON_SUPPORT=y
+CONFIG_SPL_LIBGENERIC_SUPPORT=y
+CONFIG_SPL_SYS_MALLOC_SIMPLE=y

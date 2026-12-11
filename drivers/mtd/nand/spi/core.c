@@ -1710,6 +1710,13 @@ static int spinand_probe(struct udevice *dev)
 #ifndef __UBOOT__
 	ret = mtd_device_register(mtd, NULL, 0);
 #else
+#ifdef CONFIG_SPL_BUILD
+	/*
+	 * SPL: skip the legacy NAND registration below — the legacy NAND
+	 * core is not built in SPL, and the SPL only needs the DM device
+	 * + spinand_read_page() to load the next-stage images.
+	 */
+#else
 	/*
 	 * Register the device with the legacy NAND infrastructure as
 	 * well (nand_register() also adds the MTD device), so that
@@ -1727,6 +1734,7 @@ static int spinand_probe(struct udevice *dev)
 	free(name);
 	if (ret)
 		goto err_spinand_cleanup;
+#endif
 #endif
 	if (ret)
 		goto err_spinand_cleanup;

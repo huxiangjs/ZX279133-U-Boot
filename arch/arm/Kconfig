@@ -1338,6 +1338,7 @@ config ARCH_ZX279133
 	select OF_CONTROL
 	select SERIAL
 	select SPI
+	select SUPPORT_SPL
 	select SYS_MALLOC_F
 
 config ARCH_ZYNQ

@@ -4,3 +4,21 @@ config MTD_NAND_CORE
 source "drivers/mtd/nand/raw/Kconfig"
 
 source "drivers/mtd/nand/spi/Kconfig"
+
+# SPL build of the nanddev library + SPI NAND core (the SPL loads the
+# next-stage images from SPI NAND through spinand_read_page()).  The
+# legacy NAND core (MTD_RAW_NAND) is deliberately not pulled in.
+config SPL_MTD_NAND_CORE
+	bool
+	depends on SPL
+	default y if SPL_MTD_SPI_NAND
+
+config SPL_MTD_SPI_NAND
+	bool "SPI NAND support in SPL"
+	depends on SPL
+	select SPL_MTD_NAND_CORE
+	select SPL_MTD
+	help
+	  Enable the SPI NAND framework in SPL.  Used by boards whose SPL
+	  loads the next-stage images (BL31 / U-Boot proper) from an SPI
+	  NAND through the on-chip SFC.

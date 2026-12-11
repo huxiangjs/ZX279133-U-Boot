@@ -302,6 +302,14 @@ INPUTS-$(CONFIG_ARCH_ZYNQMP)	+= $(obj)/boot.bin
 
 INPUTS-$(CONFIG_ARCH_MEDIATEK)	+= $(obj)/u-boot-spl-mtk.bin
 
+# arch/arm/config.mk adds "checkarmreloc" to INPUTS-y unconditionally;
+# the rule itself lives in the top-level Makefile (which the SPL sub-make
+# does not inherit).  The check is a U-Boot-proper-only concern (the SPL
+# binary is position-independent / linked without PIE), so provide an
+# empty rule here.
+checkarmreloc:
+	@:
+
 all:	$(INPUTS-y)
 
 quiet_cmd_cat = CAT     $@

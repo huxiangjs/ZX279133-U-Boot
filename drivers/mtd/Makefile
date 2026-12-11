@@ -34,7 +34,13 @@ else
 ifneq ($(mtd-y),)
 obj-$(CONFIG_SPL_MTD) += mtd.o
 endif
-obj-$(CONFIG_$(PHASE_)NAND_SUPPORT) += nand/
+# The PHASE_ prefix does NOT apply to bare CONFIG_FOO symbols in the SPL
+# build: spl/include/autoconf.mk is generated from the SPL-phase CPP
+# macros (which see the bare CONFIG_MTD_* symbols) — see
+# scripts/Makefile.autoconf.  nand/ builds nandcore (the nanddev library
+# the SPI NAND core needs) + spi/ + raw/ per its own Makefile; raw/ is
+# inert here (CONFIG_MTD_RAW_NAND is a U-Boot-proper-only choice).
+obj-$(CONFIG_MTD_NAND_CORE) += nand/
 obj-$(CONFIG_SPL_ONENAND_SUPPORT) += onenand/
 obj-$(CONFIG_$(PHASE_)SPI_FLASH_SUPPORT) += spi/
 obj-$(CONFIG_SPL_UBI) += ubispl/

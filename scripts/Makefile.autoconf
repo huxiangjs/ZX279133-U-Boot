@@ -65,6 +65,7 @@ quiet_cmd_autoconf = GEN     $@
 		sed -n -f $(srctree)/tools/scripts/define2mk.sed $< |			\
 		while read line; do							\
 			if [ -n "${KCONFIG_IGNORE_DUPLICATES}" ] ||			\
+			   [ -n "$(AUTOCONF_NO_DEDUP)" ] ||				\
 			   ! grep -q "$${line%=*}=" include/config/auto.conf; then	\
 				echo "$$line";						\
 			fi;								\
@@ -98,14 +99,25 @@ vpl/u-boot.cfg: include/config.h FORCE
 include/autoconf.mk: u-boot.cfg
 	$(call cmd,autoconf)
 
+# The SPL/TPL/VPL autoconf.mk files are generated from the phase-specific
+# CPP macros (spl/u-boot.cfg et al.), which see the phase's CONFIG_ symbols
+# (CONFIG_SPL_BUILD, CONFIG_SPL_TEXT_BASE, ...).  The dedup against
+# include/config/auto.conf would drop them (the symbols are either absent
+# there or SPL_-prefixed), leaving the phase build blind to its own
+# configuration — so skip the dedup for these targets via the
+# target-specific AUTOCONF_NO_DEDUP make variable (it is expanded into
+# cmd_autoconf by make, not by the shell).
+spl/include/autoconf.mk: AUTOCONF_NO_DEDUP := 1
 spl/include/autoconf.mk: spl/u-boot.cfg
 	$(Q)mkdir -p $(dir $@)
 	$(call cmd,autoconf)
 
+tpl/include/autoconf.mk: AUTOCONF_NO_DEDUP := 1
 tpl/include/autoconf.mk: tpl/u-boot.cfg
 	$(Q)mkdir -p $(dir $@)
 	$(call cmd,autoconf)
 
+vpl/include/autoconf.mk: AUTOCONF_NO_DEDUP := 1
 vpl/include/autoconf.mk: vpl/u-boot.cfg
 	$(Q)mkdir -p $(dir $@)
 	$(call cmd,autoconf)
