@@ -194,8 +194,10 @@ CONFIG_ZX279133_2500B_ETH=y
 # proper (EL2).  The SPL loads BL31 + proper from fixed NAND offsets
 # through the SFC + SPI NAND (arch/arm/mach-zx279133/spl.c), then
 # spl_invoke_atf() enters BL31 with v2 bl_params.  BL31 lives in the
-# top 1 MiB slot of DDR (SYS_MEM_TOP_HIDE); proper re-loads at
-# 0x88000000 and relocates below it.  See the spl.c header comment.
+# top 1 MiB slot of DDR (0x9ff00000, reserved by SYS_MEM_TOP_HIDE); SPL
+# loads proper at 0x89000000 (CONFIG_SYS_LOAD_ADDR, clear of the SPL at
+# 0x88000000) and BL31 enters it there at EL2, after which proper
+# relocates below the BL31 slot.  See the spl.c header comment.
 # ---------------------------------------------------------------------------
 CONFIG_SPL=y
 CONFIG_SPL_TEXT_BASE=0x88000000

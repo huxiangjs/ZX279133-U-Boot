@@ -178,8 +178,9 @@ pie_fixup_done:
 	 * up yet — the real stack is only established in _main via
 	 * board_init_f_alloc_reserve).  lowlevel_init is a C function whose
 	 * prologue writes [sp, ...] — that faults instantly on the bad stack.
-	 * crt0_64.S will re-establish the real stack right after this; this
-	 * temporary one only has to cover lowlevel_init and apply_core_errata.
+	 * crt0_64.S (_main) re-establishes the real stack right after this;
+	 * the temporary one only has to cover lowlevel_init — apply_core_errata
+	 * runs earlier (above) and never touches the stack.
 	 *
 	 * Formula mirrors crt0_64.S (CONFIG_INIT_SP_RELATIVE):
 	 *   sp = __bss_start + CONFIG_SYS_INIT_SP_BSS_OFFSET, 16-byte aligned.

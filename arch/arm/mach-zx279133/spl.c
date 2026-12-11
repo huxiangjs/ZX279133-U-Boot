@@ -128,12 +128,12 @@ u32 spl_boot_device(void)
  * bitflips on every page).
  *
  * Bad-block handling: the image-region blocks of this chip are assumed
- * good, but a factory-bad block inside the region would kill the read
- * (uncorrectable ECC on the marker page).  The loader below pre-scans
- * the region with nanddev_isbad() and skips bad blocks; if a read still
- * fails mid-region, the failing block is skipped too (the image is
- * assembled contiguously, so a mid-region skip would corrupt the image
- * — that case is fatal and reported, not silently worked around).
+ * good.  The loader pre-scans each block with nanddev_isbad() and skips
+ * factory-bad ones.  A page read that still fails mid-region (uncorrectable
+ * ECC) is filled with the erased pattern (0xFF) and the read continues, so
+ * the image stays contiguous — a bring-up compromise that lets the chain
+ * proceed far enough to diagnose the rest rather than aborting (a production
+ * loader would map around bad blocks).  See spl_nand_read().
  */
 static struct nand_device *spl_nand;
 static struct spinand_device *spl_spinand;

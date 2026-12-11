@@ -1,12 +1,15 @@
 /* SPDX-License-Identifier: GPL-2.0+ */
 /*
- * ZX279133 BOOT0 hook - executed as the very first instructions at
- * 0x88000000, before the stack is set up (see start.S _start).
+ * ZX279133 BOOT0 hook - executed as the very first instructions of the
+ * phase-2 image (start.S _start), before the stack is set up.  Under the
+ * BL31 chain boot0 loads the SPL at 0x88000000, so the hook runs there
+ * first; it runs again at U-Boot proper's entry (proper is entered via
+ * BL31 and also starts at _start), where it is redundant but benign.
  *
- * The vendor first stage (bootrom -> 0x87FE0800 in SRAM) hands off to
- * U-Boot with IRQs left enabled (pending sources) and the four LSP1
+ * The vendor first stage (bootrom -> 0x87FE0800 in SRAM) hands off with
+ * IRQs left enabled (pending sources) and the four LSP1
  * watchdogs still armed (10 s timeout).  This hook does the two things
- * U-Boot needs before it can manage that itself:
+ * the firmware needs before it can manage that itself:
  *
  *  1. Mask IRQ+FIQ at the current exception level.
  *

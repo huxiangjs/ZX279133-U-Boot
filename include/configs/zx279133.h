@@ -6,10 +6,11 @@
  * (configs/zx279133_defconfig) and the embedded device tree
  * (arch/arm/dts/zx279133.dts).
  *
- * Boot contract (vendor first stage, reused byte-for-byte):
- *   - U-Boot proper is loaded at 0x88000000 by the first stage (the
- *     PIE build links at TEXT_BASE 0; 0x88000000 is the load address,
- *     not a link-base symbol).
+ * Boot contract (vendor first stage boot0, reused byte-for-byte):
+ *   - boot0 loads the phase-2 image at 0x88000000 and jumps there.  With
+ *     the BL31 chain that image is the SPL (CONFIG_SPL_TEXT_BASE); the
+ *     SPL then loads BL31 (0x9ff00000) and U-Boot proper (0x89000000, a
+ *     PIE build that links at TEXT_BASE 0), and BL31 enters proper at EL2.
  *   - DDR is 0x80000000 - 0xA0000000 (512 MiB physical; a bit-29 hardware
  *     mirror aliases it at 0xA0000000 - 0xC0000000), already initialized.
  *   - UART0 (PL011 variant @0x10d0d000) is already clocked (25 MHz)
@@ -29,10 +30,11 @@
  * Base address of the physical DDR3 (512 MiB, 0x80000000 - 0xA0000000),
  * set up by the vendor first stage.  board_f.c uses this for gd->ram_base
  * and computes the relocation destination from it: ram_top = base + size =
- * 0xA0000000 (the top of the real DDR window), and the image is placed
- * just below it (relocaddr ~0x9FF38000, matching the vendor's own
- * relocation).  The bit-29 mirror at 0xA0000000 - 0xC0000000 is an alias
- * of the real window, not extra RAM, so it is deliberately NOT used.
+ * 0xA0000000 (the top of the real DDR window).  Under the BL31 chain
+ * CONFIG_SYS_MEM_TOP_HIDE (0x100000) reserves the top 1 MiB for BL31, so
+ * proper relocates just below 0x9FF00000.  The bit-29 mirror at
+ * 0xA0000000 - 0xC0000000 is an alias of the real window, not extra RAM,
+ * so it is deliberately NOT used.
  *
  * NOTE: current U-Boot (2026.x) board_f.c reads the CFG_ spelling
  * (setup_ram_base / board_get_usable_ram_top); the CONFIG_ alias is
@@ -50,8 +52,8 @@
  * consumed; it is kept only as the value for a hypothetical
  * non-RELATIVE build.  (There is no lowlevel_init.S — the early
  * lowlevel_init() is a C function in arch/arm/mach-zx279133.)  Must be
- * in RAM available before relocation: U-Boot is loaded at 0x88000000 and
- * the running image occupies at most the first 1536 KiB of it.
+ * in RAM available before relocation (within the running image's own
+ * window).
  */
 #define CONFIG_SYS_INIT_SP_ADDR		0x88200000
 

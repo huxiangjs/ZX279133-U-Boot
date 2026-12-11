@@ -7,9 +7,12 @@
  *
  * The ARM generic timer is not enabled by the bootrom or the vendor
  * first stage (cntfrq_el0 reads 0 and the physical / virtual counters
- * do not advance).  The machine layer (lowlevel_init) enables it with
- * the full EL3 sequence the vendor U-Boot entry uses, so by the time
- * this code runs the counters are guaranteed to advance.  The counter
+ * do not advance).  An EL3 stage enables it before this code runs: under
+ * the BL31 chain BL31 (TF-A) programs the counter block and cntfrq_el0
+ * at EL3, and proper — entered at EL2 — skips those EL3-only writes (its
+ * lowlevel_init runs the full EL3 sequence only when proper is itself the
+ * EL3 stage, i.e. a direct boot0 -> proper chain).  By the time this code
+ * runs the counters are guaranteed to advance.  The counter
  * is still probed once, lazily on first use:
  *
  *   1. cntpct_el0 advances  -> use the physical counter
