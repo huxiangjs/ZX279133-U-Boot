@@ -44,6 +44,7 @@ int lowlevel_init(void)
 {
 	uint32_t reg;
 	u64 sctlr;
+	unsigned int el = current_el();
 
 	/*
 	 * The vendor first stage leaves the EL3 translation mechanism
@@ -61,24 +62,32 @@ int lowlevel_init(void)
 	 * translation mechanism, and clear the stale TLB entries.
 	 * dcache_enable() then builds and installs U-Boot's tables for
 	 * real.
+	 *
+	 * Only valid at EL3: with the BL31 chain (boot0 -> SPL -> BL31 ->
+	 * proper) U-Boot proper enters at EL2, where sctlr_el3 is not
+	 * accessible (UNDEF).  BL31 has already disabled the EL3 MMU and
+	 * entered proper with caches/MMU off, so there is nothing to undo
+	 * at EL2.
 	 */
 	flush_dcache_all();
 
-	asm volatile("mrs %0, sctlr_el3" : "=r"(sctlr));
-	if (sctlr & CR_M) {
-		asm volatile("msr sctlr_el3, %0" : : "r"(sctlr & ~(u64)CR_M)
-			   : "memory");
-		asm volatile("isb" ::: "memory");
-		__asm_invalidate_tlb_all();
-		asm volatile("dsb sy" ::: "memory");
-		asm volatile("isb" ::: "memory");
+	if (el == 3) {
+		asm volatile("mrs %0, sctlr_el3" : "=r"(sctlr));
+		if (sctlr & CR_M) {
+			asm volatile("msr sctlr_el3, %0" : : "r"(sctlr & ~(u64)CR_M)
+				   : "memory");
+			asm volatile("isb" ::: "memory");
+			__asm_invalidate_tlb_all();
+			asm volatile("dsb sy" ::: "memory");
+			asm volatile("isb" ::: "memory");
+		}
 	}
 
 	/*
-	 * DRAM / caches are already set up by the vendor first stage.
+	 * DRAM / caches are already set up by the earlier stage.
 	 *
 	 * The ARM generic timer is not enabled by the bootrom or the
-	 * first stage: cntfrq_el0 reads 0 and the counters do not
+	 * earlier stage: cntfrq_el0 reads 0 and the counters do not
 	 * advance.  Enable it with the same two-step sequence the vendor
 	 * entry uses (which also did scr_el3 |= 0xf and cptr_el3 = 0):
 	 *
@@ -87,6 +96,13 @@ int lowlevel_init(void)
 	 *
 	 * The s3_1_c15_c2_1 (CPUECTLR_EL1) SMPEN bit is set as well -
 	 * the vendor does the same in its entry.
+	 *
+	 * cntfrq_el0 / CPUECTLR are EL3-only writes (UNDEF at EL2/EL1):
+	 * gated on CurrentEL == EL3.  In the BL31 chain BL31 does this
+	 * itself at EL3 (see plat/zte/zx279133 in TF-A); proper at EL2
+	 * finds the timer already enabled and the frequency already set.
+	 * The 0x700000 write is a plain SoC MMIO register and is fine at
+	 * any EL (idempotent — it is already set by the earlier stage).
 	 */
 	reg = readl(ZX279133_TIMER_CTRL_BASE);
 
@@ -96,16 +112,18 @@ int lowlevel_init(void)
 
 	writel(reg | ZX279133_TIMER_CTRL_ENABLE, ZX279133_TIMER_CTRL_BASE);
 
-	asm volatile(
-		"dmb	sy\n"
-		"mov	w0, #0x7840\n"
-		"movk	w0, #0x017d, lsl #16\n"
-		"msr	cntfrq_el0, x0\n"
-		"mrs	x1, s3_1_c15_c2_1\n"
-		"orr	x1, x1, #0x40\n"
-		"msr	s3_1_c15_c2_1, x1\n"
-		"isb\n"
-		: : : "x0", "w0", "x1", "memory");
+	if (el == 3) {
+		asm volatile(
+			"dmb	sy\n"
+			"mov	w0, #0x7840\n"
+			"movk	w0, #0x017d, lsl #16\n"
+			"msr	cntfrq_el0, x0\n"
+			"mrs	x1, s3_1_c15_c2_1\n"
+			"orr	x1, x1, #0x40\n"
+			"msr	s3_1_c15_c2_1, x1\n"
+			"isb\n"
+			: : : "x0", "w0", "x1", "memory");
+	}
 
 	return 0;
 }

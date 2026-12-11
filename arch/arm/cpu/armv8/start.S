@@ -171,6 +171,37 @@ pie_fixup_done:
 	 * d-cache is invalidated before enabled in dcache_enable()
 	 */
 
+	/*
+	 * Set up a temporary stack BEFORE lowlevel_init.  When U-Boot proper
+	 * is entered through a BL31 (TF-A) handoff, it arrives at EL2 with a
+	 * stale/garbage SP (SPSR_EL3 selects SP_EL2, which nothing has set
+	 * up yet — the real stack is only established in _main via
+	 * board_init_f_alloc_reserve).  lowlevel_init is a C function whose
+	 * prologue writes [sp, ...] — that faults instantly on the bad stack.
+	 * crt0_64.S will re-establish the real stack right after this; this
+	 * temporary one only has to cover lowlevel_init and apply_core_errata.
+	 *
+	 * Formula mirrors crt0_64.S (CONFIG_INIT_SP_RELATIVE):
+	 *   sp = __bss_start + CONFIG_SYS_INIT_SP_BSS_OFFSET, 16-byte aligned.
+	 * bss lies inside the proper image (loaded, writable), and with
+	 * CONFIG_POSITION_INDEPENDENT the adrp form resolves via the runtime
+	 * offset.  Proper-build only (SPL sets its own stack much earlier).
+	 */
+#if !defined(CONFIG_XPL_BUILD)
+#if defined(CONFIG_INIT_SP_RELATIVE)
+#if defined(CONFIG_POSITION_INDEPENDENT)
+	adrp	x0, __bss_start
+	add	x0, x0, #:lo12:__bss_start
+#else
+	adr	x0, __bss_start
+#endif
+	add	x0, x0, #CONFIG_SYS_INIT_SP_BSS_OFFSET
+#else
+	ldr	x0, =(CONFIG_SYS_INIT_SP_ADDR)
+#endif
+	bic	sp, x0, #0xf
+#endif
+
 	/* Processor specific initialization */
 	bl	lowlevel_init
 
