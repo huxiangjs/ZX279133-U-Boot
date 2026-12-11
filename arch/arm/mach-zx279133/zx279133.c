@@ -65,9 +65,10 @@ int lowlevel_init(void)
 	 *
 	 * Only valid at EL3: with the BL31 chain (boot0 -> SPL -> BL31 ->
 	 * proper) U-Boot proper enters at EL2, where sctlr_el3 is not
-	 * accessible (UNDEF).  BL31 has already disabled the EL3 MMU and
-	 * entered proper with caches/MMU off, so there is nothing to undo
-	 * at EL2.
+	 * accessible (UNDEF).  The EL3 MMU was already turned off by this
+	 * same lowlevel_init() when SPL ran it at EL3 (BL31 ships MMU-off
+	 * and never touches SCTLR_EL3.M), and BL31 enters proper with
+	 * caches/MMU off, so there is nothing to undo at EL2.
 	 */
 	flush_dcache_all();
 
