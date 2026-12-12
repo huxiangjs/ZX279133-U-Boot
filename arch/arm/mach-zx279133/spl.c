@@ -83,7 +83,7 @@ DECLARE_GLOBAL_DATA_PTR;
 #define SPL_NAND_OFF_PROPER	0x040000	/* U-Boot proper */
 
 /* Image sizes (must match the assembled image; see assemble_image.py) */
-#define SPL_BL31_SIZE		0x8000	/* 32 KiB slot (actual ~24.7 KiB) */
+#define SPL_BL31_SIZE		0xa000	/* 40 KiB slot (actual ~32.1 KiB) */
 #define SPL_PROPER_SIZE		0x160000	/* 1.5 MiB slot (actual ~650 KiB) */
 
 /*
