@@ -3370,7 +3370,12 @@ static int zx2500b_eth_start(struct udevice *dev)
 
 static int zx2500b_eth_send(struct udevice *dev, void *packet, int length)
 {
-	return zx_idm_tx_frame(&zx2500b_session, packet, length);
+	int ret = zx_idm_tx_frame(&zx2500b_session, packet, length);
+
+	/* eth ops convention: 0 = success, <0 = error (see the GE
+	 * driver's send for the full rationale).
+	 */
+	return ret < 0 ? ret : 0;
 }
 
 static int zx2500b_eth_recv(struct udevice *dev, int flags, uchar **packetp)

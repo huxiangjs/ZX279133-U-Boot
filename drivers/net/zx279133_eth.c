@@ -3621,10 +3621,6 @@ int zx_idm_tx_frame(struct zx_idm_session *s, const void *packet, int length)
 	if (!s->idm_ready)
 		return -ENETDOWN;
 
-	if (length < ETH_ZLEN) {
-		memset((u8 *)(uintptr_t)packet + length, 0, ETH_ZLEN - length);
-		length = ETH_ZLEN;
-	}
 	if (length > ZX_IDM_RX_FRAME_MAX)
 		return -EINVAL;
 
@@ -3684,6 +3680,17 @@ int zx_idm_tx_frame(struct zx_idm_session *s, const void *packet, int length)
 
 	buf = (u8 *)(uintptr_t)buf_phys;
 	memcpy(buf + ZX_IDM_TX_HEADROOM, packet, length);
+	/*
+	 * The engine rejects frames below the 60-byte Ethernet minimum
+	 * (desc error counter).  Pad inside the pool-slot copy - never
+	 * write into the caller's packet: lwIP hands over buffers that
+	 * are exactly the frame length (pbuf payload / exact-sized
+	 * memalign), and a pad past the end would trash the heap.
+	 */
+	if (length < ETH_ZLEN) {
+		memset(buf + ZX_IDM_TX_HEADROOM + length, 0, ETH_ZLEN - length);
+		length = ETH_ZLEN;
+	}
 
 	/*
 	 * egress port word: the kernel-firmware path uses the CPU-TX flag
@@ -3757,8 +3764,16 @@ int zx_idm_tx_frame(struct zx_idm_session *s, const void *packet, int length)
 static int zx_gephy_eth_send(struct udevice *dev, void *packet, int length)
 {
 	struct zx_gephy_eth_priv *priv = dev_get_priv(dev);
+	int ret = zx_idm_tx_frame(&priv->idm, packet, length);
 
-	return zx_idm_tx_frame(&priv->idm, packet, length);
+	/*
+	 * eth ops convention: 0 = success, <0 = error - the frame
+	 * length is not part of the contract (the uclass wrapper and
+	 * the lwIP glue both treat any non-zero return as a send
+	 * failure, which would leave the segment queued for endless
+	 * retransmission).
+	 */
+	return ret < 0 ? ret : 0;
 }
 
 void zx_idm_frame_free(struct zx_idm_session *s)
