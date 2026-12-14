@@ -195,6 +195,15 @@ CONFIG_DISPLAY_BOARDINFO=y
 # incrementally; the MDIO bus driver is the first piece and is
 # exercisable with the "mdio" command before any MAC driver exists.
 CONFIG_NET=y
+# Switch the networking stack from U-Boot's legacy stack (the Kconfig
+# default, a single-connection client-oriented TCP used by fastboot) to
+# lwIP, which has a full TCP server API (tcp_listen/tcp_accept).  This is
+# the prerequisite for the "httpd" web-update command (HTTP server + a web
+# UI for MTD partition upload and ethaddr change).  The eth drivers (GEPHY
+# bring-up, NPPT fabric, WAN 2.5G serdes) sit below the stack and are
+# unaffected; tftp/ping/dhcp move to their lwIP implementations and must be
+# re-validated on the board after this switch.
+CONFIG_NET_LWIP=y
 CONFIG_DM_ETH=y
 CONFIG_DM_ETH_PHY=y
 CONFIG_PHYLIB=y
