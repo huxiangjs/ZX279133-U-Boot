@@ -15,16 +15,15 @@
  * on-chip SFC + the SPI-NAND driver (no FIT container, no boot devices
  * beyond the fixed offsets below):
  *
- *   - BL31 (TF-A EL3 monitor + PSCI) at NAND offset 0x36000 ->
+ *   - BL31 (TF-A EL3 monitor + PSCI) at NAND offset 0x1e0000 ->
  *     DDR 0x9ff70000 (the top 576 KiB slot of DDR, carved out with
  *     CONFIG_SYS_MEM_TOP_HIDE; matches the kernel's secmon_reserved)
- *   - U-Boot proper at NAND offset 0x40000 -> DDR 0x89000000
+ *   - U-Boot proper at NAND offset 0x36000 -> DDR 0x89000000
  *     (CONFIG_SYS_LOAD_ADDR; the SPL runs at 0x88000000, so the proper
  *     must land clear of it — see SPL_DDR_PROPER below)
  *
- * (the two offsets are fixed by tools/assemble_image.py; boot0 still
- * preloads the whole window to 0x88000000 as a fallback, the SPL simply
- * re-reads what it needs)
+ * (the two offsets are fixed by tools/assemble_image.py; the SPL simply
+ * re-reads both images from NAND)
  *
  * Then spl_invoke_atf() runs: a v2 bl_params (SPL_ATF_LOAD_IMAGE_V2,
  * matching TF-A v2.x) is built by the stock bl2_plat_get_bl31_params_v2_
@@ -73,18 +72,19 @@ DECLARE_GLOBAL_DATA_PTR;
  * Layout (see tools/assemble_image.py):
  *   0x000000  boot0            (128 KiB, loaded by the bootrom)
  *   0x020000  SPL              (loaded by boot0 to 0x88000000)
- *   0x036000  BL31             (SPL reads it -> DDR 0x9ff70000)
- *   0x040000  U-Boot proper    (SPL reads it -> DDR 0x89000000)
- * The SPL/BL31/proper slots are sized so all three fit in the 2 MiB
- * boot partition: SPL <= 0x16000 (88 KiB), BL31 <= 0xa000 (40 KiB),
- * proper <= 0x1c0000 (1.75 MiB).
+ *   0x036000  U-Boot proper    (SPL reads it -> DDR 0x89000000)
+ *   0x1d8000  NAND environment (32 KiB fixed slot)
+ *   0x1e0000  BL31             (SPL reads it -> DDR 0x9ff70000)
+ * The slots are sized so everything fits in the 2 MiB boot partition:
+ * SPL <= 0x16000 (88 KiB), proper <= 0x1a2000 (1.63 MiB), env = 0x8000
+ * (32 KiB), BL31 <= 0x20000 (128 KiB) at the tail.
  */
-#define SPL_NAND_OFF_BL31	0x036000	/* BL31 (TF-A) */
-#define SPL_NAND_OFF_PROPER	0x040000	/* U-Boot proper */
+#define SPL_NAND_OFF_PROPER	0x036000	/* U-Boot proper */
+#define SPL_NAND_OFF_BL31	0x1e0000	/* BL31 (TF-A) */
 
 /* Image sizes (must match the assembled image; see assemble_image.py) */
-#define SPL_BL31_SIZE		0xa000	/* 40 KiB slot (actual ~32.1 KiB) */
-#define SPL_PROPER_SIZE		0x160000	/* 1.5 MiB slot (actual ~650 KiB) */
+#define SPL_BL31_SIZE		0x20000	/* 128 KiB slot (actual ~32.1 KiB) */
+#define SPL_PROPER_SIZE		0x160000	/* read ceiling; proper slot [0x36000,0x1d8000), env at 0x1d8000 (actual ~670 KiB) */
 
 /*
  * DDR destinations (see the boot-chain comment above).
