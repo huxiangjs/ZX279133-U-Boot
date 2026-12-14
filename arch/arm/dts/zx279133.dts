@@ -744,12 +744,19 @@
 	 * (block 0x19040000 + mac*0x40000) and the paired GEPHY on MDIO0
 	 * (0x0a + mac).  Port 4 (mac-id 3 / GEPHY 0x0d) is the board's
 	 * LAN port wired to the router.
+	 *
+	 * MAC addressing: per-port model — each port gets its own MAC
+	 * from the eth<N>addr default-env variables (CFG_EXTRA_ENV_SETTINGS
+	 * in include/configs/zx279133.h; the eth uclass assigns them by
+	 * device seq: eth0 = port 4 = ethaddr …:32, eth1 = WAN = eth1addr
+	 * …:33, eth2 = port 2 = eth2addr …:34, eth3 = port 3 = eth3addr
+	 * …:35).  The DTS carries no local-mac-address and the drivers do
+	 * not seed pdata — the environment is the single source.
 	 */
 	eth0: ethernet@190c0000 {
 		compatible = "zxic,zx279133-gephy-eth";
 		reg = <0x0 0x190c0000 0x0 0x40000>;
 		zxic,mac-id = <3>;
-		local-mac-address = [ 00 29 47 00 00 32 ];
 		status = "okay";
 	};
 
@@ -762,11 +769,6 @@
 	eth_wan: ethernet@19140000 {
 		compatible = "zxic,zx279133-xmac0-eth";
 		reg = <0x0 0x19140000 0x0 0x40000>;
-		/*
-		 * The 2.5G port needs a MAC so the eth framework will accept
-		 * it (a distinct address from the GEPHY LAN port).
-		 */
-		local-mac-address = [ 00 29 47 00 00 33 ];
 		zxic,loopback = <0>;
 
 		/*
@@ -819,7 +821,6 @@
 		compatible = "zxic,zx279133-gephy-eth";
 		reg = <0x0 0x19080000 0x0 0x40000>;
 		zxic,mac-id = <1>;
-		local-mac-address = [ 00 29 47 00 00 34 ];
 		status = "okay";
 	};
 
@@ -827,7 +828,6 @@
 		compatible = "zxic,zx279133-gephy-eth";
 		reg = <0x0 0x190a0000 0x0 0x40000>;
 		zxic,mac-id = <2>;
-		local-mac-address = [ 00 29 47 00 00 35 ];
 		status = "okay";
 	};
 

@@ -3305,6 +3305,15 @@ static int zx2500b_eth_probe(struct udevice *dev)
 	priv->loopback = !!dev_read_u32_default(dev, "zxic,loopback", 0);
 	zx2500b_eth_dev = dev;
 
+	/*
+	 * No MAC seeding here: the port's address comes from the
+	 * eth<N>addr environment variables (CFG_EXTRA_ENV_SETTINGS in
+	 * include/configs/zx279133.h), which the eth uclass
+	 * (eth_post_probe) resolves by device seq.  Seeding
+	 * pdata->enetaddr in probe would conflict with that and trip the
+	 * uclass's "MAC addresses don't match" warning.
+	 */
+
 	/* uni-serdes RX/TX local resets (DTS "rx"/"tx" = localrst 4/5) */
 	ret = reset_get_by_name(dev, "rx", &zx2500b_rst_rx);
 	if (ret)

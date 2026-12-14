@@ -3941,6 +3941,15 @@ static int zx_gephy_eth_probe(struct udevice *dev)
 	if (mac_id < 0 || mac_id > 3)
 		return -EINVAL;
 
+	/*
+	 * No MAC seeding here: each port's address comes from the
+	 * eth<N>addr environment variables (CFG_EXTRA_ENV_SETTINGS in
+	 * include/configs/zx279133.h), which the eth uclass
+	 * (eth_post_probe) resolves by device seq.  Seeding
+	 * pdata->enetaddr in probe would conflict with that and trip the
+	 * uclass's "MAC addresses don't match" warning.
+	 */
+
 	priv->smac_base = ZX_SMAC_BASE + (phys_addr_t)mac_id * ZX_SMAC_STRIDE;
 	priv->gephy_addr = ZX_GEPHY_MDIO_ADDR0 + mac_id;
 	/* egress NPPT logical port: SMACn is NPPT port n + 1 on this SoC */

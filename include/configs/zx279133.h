@@ -68,23 +68,25 @@
 #define CFG_SYS_NAND_BASE		0x00000000
 
 /*
- * Default environment additions.  ethaddr is the one default-env
- * variable that has no Kconfig hook of its own (the others —
- * bootargs / bootcmd / bootdelay / ipaddr / serverip / mtdids /
- * mtdparts — ride the env_default.h Kconfig hooks in
- * configs/zx279133_defconfig), so it rides in CFG_EXTRA_ENV_SETTINGS,
- * which env_default.h appends to the default environment last.
+ * Default environment additions.  The MAC addresses have no Kconfig
+ * hook of their own, so they ride in CFG_EXTRA_ENV_SETTINGS, which
+ * env_default.h appends to the default environment last.
  *
- * Only one port is active at a time (the autoport command picks the
- * linked one and sets ethact).  eth0 (port 4) already carries
- * local-mac-address = 00:29:47:00:00:32 in the DTS — the same value as
- * this generic ethaddr — and eth2/eth3/WAN keep their own per-port DTS
- * MACs (0x34 / 0x35 / 0x33).  The eth uclass resolves each device's MAC
- * as eth<N>addr (env) > local-mac-address (DTS) > random, and the
- * generic ethaddr only feeds eth0 (index 0), so a single ethaddr here
- * is the eth0 default + fallback; the other ports are unaffected.
+ * Per-port MAC model: each port gets its own address, picked by the
+ * eth device sequence (eth_env_get_enetaddr_by_index maps seq 0 ->
+ * "ethaddr", seq N -> "eth<N>addr").  eth0 = port 4, eth1 = WAN
+ * (port 1), eth2 = port 2, eth3 = port 3 — the same …:32/…:33/…:34/
+ * …:35 split the original DTS carried.  These env vars are the
+ * SINGLE source of the MACs: the DTS carries no local-mac-address
+ * and the drivers do not seed pdata->enetaddr, so the standard eth
+ * uclass (eth_post_probe) reads eth<N>addr from the environment for
+ * each port.  Only one port is active at a time (the autoport
+ * command picks the linked one and sets ethact).
  */
 #define CFG_EXTRA_ENV_SETTINGS		\
-	"ethaddr=00:29:47:00:00:32\0"
+	"ethaddr=00:29:47:00:00:32\0"	\
+	"eth1addr=00:29:47:00:00:33\0"	\
+	"eth2addr=00:29:47:00:00:34\0"	\
+	"eth3addr=00:29:47:00:00:35\0"
 
 #endif /* __CONFIG_ZX279133_H */
