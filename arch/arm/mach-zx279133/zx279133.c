@@ -27,6 +27,9 @@
 #include <asm/armv8/mmu.h>
 #include <mach/zx279133.h>
 #include <zx279133_board.h>
+#include <env.h>
+#include <fdt_support.h>
+#include <vsprintf.h>
 
 /*
  * save_boot_params: executed as the very first instructions after
@@ -308,4 +311,42 @@ int board_late_init(void)
 	zx_probe_uclass(UCLASS_WDT);
 	zx_probe_uclass(UCLASS_LED);
 	return 0;
+}
+
+/*
+ * Amend the kernel command line (fdt /chosen/bootargs) for every bootm/booti.
+ *
+ * The production boot config lives in U-Boot's environment; the kernel is
+ * meant to consume the MTD partition table and the base MAC from there (single
+ * source of truth) rather than from its own DTS / built-in defaults:
+ *
+ *  - mtdparts: appended from the "mtdparts" env var.  Its value already carries
+ *    the "mtdparts=" parameter name (defconfig CONFIG_MTDPARTS_DEFAULT includes
+ *    the prefix and env_default.h prepends another), so appending it verbatim
+ *    yields a well-formed "mtdparts=<spec>" parameter for the kernel's
+ *    cmdlinepart parser (CONFIG_MTD_CMDLINE_PARTS).  The mtd-id here is U-Boot's
+ *    "spi-nand0"; the kernel names its SPI-NAND MTD "spi0.0", so the kernel
+ *    side must align the mtd-id for cmdlinepart to match.
+ *  - ethaddr: the base MAC only (eth1/2/3addr are deliberately not passed).
+ *
+ * Done via the board_fdt_chosen_bootargs hook (fdt_chosen -> /chosen/bootargs)
+ * so it applies to every bootm/booti without mutating the environment.
+ */
+const char *board_fdt_chosen_bootargs(const struct fdt_property *fdt_ba)
+{
+	static char buf[512];
+	const char *base = env_get("bootargs");
+	const char *mtdparts = env_get("mtdparts");
+	const char *ethaddr = env_get("ethaddr");
+	int len = 0;
+
+	if (base)
+		len += scnprintf(buf + len, sizeof(buf) - len, "%s", base);
+	if (mtdparts)
+		len += scnprintf(buf + len, sizeof(buf) - len, " %s", mtdparts);
+	if (ethaddr)
+		len += scnprintf(buf + len, sizeof(buf) - len, " ethaddr=%s",
+				 ethaddr);
+
+	return buf;
 }
