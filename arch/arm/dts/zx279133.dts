@@ -170,6 +170,18 @@
 	 * gpio_base = bank * gpio_count) coincides with the vendor's
 	 * global encoding (bank << 4) | line — the board-info "phy-reset"
 	 * values are vendor global numbers.
+	 *
+	 * "gpio-ranges" maps each bank's GPIO lines to the pin-controller
+	 * pins they are bonded to (<&pinctrl gpio_offset pfc_pin count>),
+	 * transcribed verbatim from the mainline reference DTS
+	 * (zx279133.dtsi).  The zx_gpio driver wires .request =
+	 * pinctrl_gpio_request(), so requesting a line switches its pad to
+	 * the GPIO function via these ranges — the same mechanism the
+	 * kernel uses (gpio_request_enable).  Without the ranges the reset
+	 * key (gpio0.0 -> p0-14) and the LED pads stay on whatever mux the
+	 * first stage left them and never follow the GPIO registers.  Note
+	 * the banks are NOT a direct line-for-line map (gpio0.0 is p0-14,
+	 * gpio3.15 is p4-3, gpio4 has only 6 bonded lines, ...).
 	 */
 	gpio0: gpio@10d10000 {
 		compatible = "zte,zx-gpio";
@@ -177,6 +189,8 @@
 		gpio-controller;
 		#gpio-cells = <2>;
 		ngpios = <16>;
+		gpio-ranges = <&pinctrl 0 14 1>, <&pinctrl 1 0 14>,
+			      <&pinctrl 15 15 1>;
 	};
 
 	gpio1: gpio@10d10040 {
@@ -185,6 +199,8 @@
 		gpio-controller;
 		#gpio-cells = <2>;
 		ngpios = <16>;
+		gpio-ranges = <&pinctrl 0 16 9>, <&pinctrl 9 66 4>,
+			      <&pinctrl 13 25 3>;
 	};
 
 	gpio2: gpio@10d10080 {
@@ -193,6 +209,7 @@
 		gpio-controller;
 		#gpio-cells = <2>;
 		ngpios = <16>;
+		gpio-ranges = <&pinctrl 0 28 16>;
 	};
 
 	gpio3: gpio@10d100c0 {
@@ -201,6 +218,7 @@
 		gpio-controller;
 		#gpio-cells = <2>;
 		ngpios = <16>;
+		gpio-ranges = <&pinctrl 0 44 16>;
 	};
 
 	gpio4: gpio@10d10100 {
@@ -208,7 +226,8 @@
 		reg = <0x0 0x10d10100 0x0 0x40>;
 		gpio-controller;
 		#gpio-cells = <2>;
-		ngpios = <16>;
+		ngpios = <6>;
+		gpio-ranges = <&pinctrl 0 60 6>;
 	};
 
 	/*
@@ -229,9 +248,20 @@
 			function = "mdio";
 		};
 
-		/* GEPHY bring-up step 4: secondary pin-mux clear */
+		/*
+		 * GEPHY bring-up step 4: secondary pin-mux clear.  The
+		 * vendor clears p4-2..p4-5 (the pcie0/pcie1 pads) to 0.
+		 * p4-3 (PON LED, gpio3.15) and p4-5 (WLAN LED, gpio4.1)
+		 * are deliberately excluded: the LED container probes in
+		 * board_late_init and switches them to GPIO via
+		 * gpio-ranges, but GEPHY bring-up runs later (initr_net)
+		 * and would clear them back to 0, killing those two LEDs.
+		 * This board has no PCIe, and the GEPHY/MDIO path lives on
+		 * the p2 pins, so leaving p4-3/p4-5 on GPIO is safe (the
+		 * remaining p4-2/p4-4 are still cleared as the vendor does).
+		 */
 		gephy_clr_pins: gephy-clr-pins {
-			pins = "p4-2", "p4-3", "p4-4", "p4-5";
+			pins = "p4-2", "p4-4";
 			function = "mdio-clr";
 		};
 
@@ -311,12 +341,21 @@
 	 *
 	 * GPIO phandle map (vendor -> this DTS): 0x52=gpio0, 0x50=gpio1,
 	 * 0x15=gpio2, 0x51=gpio3, 0x4f=gpio4.  The gpios flag cell 0x01
-	 * is GPIO_ACTIVE_LOW.  The vendor's lan_led pin-mux (pmx property
-	 * + lan_led0-3 functions on p4-6..p4-9, pinctrl-0..3) is not
-	 * reproduced — the LEDs are driven as plain GPIOs; see
-	 * RE_findings.md section 16.D.  polar-value / led-id are vendor
-	 * metadata (polarity comes from the gpios flag) and are kept for
-	 * reference.
+	 * is GPIO_ACTIVE_LOW.  polar-value / led-id are vendor metadata
+	 * (polarity comes from the gpios flag) and are kept for reference.
+	 *
+	 * Pad mux: the LED pads are NOT on the GPIO function by default
+	 * (the first stage leaves several on other functions, e.g. the
+	 * wan LED pad p1-9).  Each gpio_led child requests its line at
+	 * probe, and the zx_gpio .request hook (pinctrl_gpio_request + the
+	 * "gpio-ranges" property + the pinctrl gpio_request_enable op)
+	 * switches the pad to its GPIO mux value — the same mechanism the
+	 * kernel uses, so every LED becomes electrically drivable.  The
+	 * vendor instead muxed only the four LAN LEDs to dedicated
+	 * lan_led0-3 functions (p4-6..p4-9, pmx/pinctrl-0..3) and left the
+	 * rest as plain GPIOs; see RE_findings.md section 16.D.
+	 *
+	 * All LEDs default to "on" so the panel lights up at boot.
 	 */
 	leds {
 		compatible = "zxic,zx-leds";
@@ -325,25 +364,25 @@
 			polar-value = <0x01>;
 			led-id = <0x00>;
 			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan1 {
 			polar-value = <0x01>;
 			led-id = <0x01>;
 			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan2 {
 			polar-value = <0x01>;
 			led-id = <0x02>;
 			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan3 {
 			polar-value = <0x01>;
 			led-id = <0x03>;
 			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		vid_list {
 			sky_valied_vid = <0x01>;
@@ -351,42 +390,42 @@
 		led_phone1 {
 			led-id = <0x51>;
 			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_usb1 {
 			led-id = <0x34>;
 			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_usb2 {
 			led-id = <0x35>;
 			gpios = <&gpio2 6 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wan {
 			led-id = <0x04>;
 			gpios = <&gpio1 8 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_pon {
 			led-id = <0x07>;
 			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_los {
 			led-id = <0x08>;
 			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wlan {
 			led-id = <0x3b>;
 			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wps {
 			led-id = <0x3c>;
 			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_power {
 			led-id = <0x33>;
@@ -402,25 +441,25 @@
 			polar-value = <0x01>;
 			led-id = <0x00>;
 			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan1 {
 			polar-value = <0x01>;
 			led-id = <0x01>;
 			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan2 {
 			polar-value = <0x01>;
 			led-id = <0x02>;
 			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan3 {
 			polar-value = <0x01>;
 			led-id = <0x03>;
 			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		vid_list {
 			sky_valied_vid = <0x02 0x00>;
@@ -428,42 +467,42 @@
 		led_phone1 {
 			led-id = <0x51>;
 			gpios = <&gpio1 10 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_usb2 {
 			led-id = <0x35>;
 			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_usb1 {
 			led-id = <0x34>;
 			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wan {
 			led-id = <0x04>;
 			gpios = <&gpio1 8 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_pon {
 			led-id = <0x07>;
 			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_los {
 			led-id = <0x08>;
 			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wlan {
 			led-id = <0x3b>;
 			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wps {
 			led-id = <0x3c>;
 			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_power {
 			led-id = <0x33>;
@@ -479,25 +518,25 @@
 			polar-value = <0x01>;
 			led-id = <0x00>;
 			gpios = <&gpio4 2 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan1 {
 			polar-value = <0x01>;
 			led-id = <0x01>;
 			gpios = <&gpio4 3 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan2 {
 			polar-value = <0x01>;
 			led-id = <0x02>;
 			gpios = <&gpio4 4 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_lan3 {
 			polar-value = <0x01>;
 			led-id = <0x03>;
 			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		vid_list {
 			sky_valied_vid = <0x05 0x04>;
@@ -505,37 +544,37 @@
 		led_phone1 {
 			led-id = <0x51>;
 			gpios = <&gpio2 3 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_usb1 {
 			led-id = <0x34>;
 			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wan {
 			led-id = <0x04>;
 			gpios = <&gpio1 8 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_pon {
 			led-id = <0x07>;
 			gpios = <&gpio3 15 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_los {
 			led-id = <0x08>;
 			gpios = <&gpio0 9 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wlan {
 			led-id = <0x3b>;
 			gpios = <&gpio4 1 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_wps {
 			led-id = <0x3c>;
 			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
-			default-state = "off";
+			default-state = "on";
 		};
 		led_power {
 			led-id = <0x33>;

@@ -27,6 +27,7 @@
 #include <linux/string.h>
 #include <asm/global_data.h>
 #include <dm.h>
+#include <dm/pinctrl.h>
 #include <asm/gpio.h>
 #include <asm/io.h>
 
@@ -38,6 +39,13 @@
 
 struct zx_gpio_priv {
 	void __iomem *base;
+	/*
+	 * Bank name for "gpio status" (gpio_get_bank_info -> uc_priv->
+	 * bank_name).  Each instance is one 16-line bank; name it after
+	 * its device sequence (gpio0..gpio4), matching the vendor global
+	 * GPIO numbering (bank << 4 | line) and the DTS labels.
+	 */
+	char bank_name[8];
 };
 
 static int zx_gpio_get_value(struct udevice *dev, unsigned offset)
@@ -98,6 +106,7 @@ static int zx_gpio_get_function(struct udevice *dev, unsigned offset)
 }
 
 static const struct dm_gpio_ops zx_gpio_ops = {
+	.request		= pinctrl_gpio_request,
 	.direction_input	= zx_gpio_dir_input,
 	.direction_output	= zx_gpio_dir_output,
 	.get_value		= zx_gpio_get_value,
@@ -126,6 +135,15 @@ static int zx_gpio_ofdata_to_platdata(struct udevice *dev)
 		return -EINVAL;
 
 	uc_priv->gpio_count = ngpios;
+
+	/* Name the bank (gpio0..gpio4) so "gpio status -a" can print a
+	 * "Bank gpioN:" header per controller instead of one undivided
+	 * list.  The device sequence matches the DTS bank order, which is
+	 * also the vendor global-GPIO bank number (bank << 4 | line).
+	 */
+	snprintf(priv->bank_name, sizeof(priv->bank_name), "gpio%d",
+		 dev_seq(dev));
+	uc_priv->bank_name = priv->bank_name;
 
 	return 0;
 }

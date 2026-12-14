@@ -223,6 +223,31 @@ static int zx_pinctrl_pinmux_set(struct udevice *dev, unsigned pin_selector,
 	return zx_pinctrl_set_mux(dev, pin_selector, value);
 }
 
+/*
+ * Mirror Linux's zx279133_gpio_request_enable(): when a GPIO consumer
+ * requests one of this controller's lines, switch that pad to its GPIO
+ * mux value (the same value the "gpio" function selects).  This is the
+ * pinctrl_gpio_request() hook the GPIO driver wires up via its .request
+ * op, driven by the "gpio-ranges" property in the GPIO DTS nodes.
+ *
+ * Without it a GPIO-only pad stays on whatever function the first stage
+ * left it, so the GPIO DATA register never reflects the pin: the reset
+ * key (gpio0.0 -> p0-14) sits at mux 0 and reads a constant 0, and the
+ * LED pads (e.g. wan gpio1.8 -> p1-9) never follow the GPIO latch.  The
+ * kernel works out of the box precisely because gpiolib calls this on
+ * every gpio_request().
+ */
+static int zx_pinctrl_gpio_request_enable(struct udevice *dev,
+					  unsigned int selector)
+{
+	struct zx_pinctrl_priv *priv = dev_get_priv(dev);
+
+	if (selector >= ZX_PINCTRL_NUM_PINS)
+		return -EINVAL;
+
+	return zx_pinctrl_set_mux(dev, selector, priv->gpio_mux[selector]);
+}
+
 static int zx_pinctrl_set_state(struct udevice *dev, struct udevice *config)
 {
 	struct zx_pinctrl_priv *priv = dev_get_priv(dev);
@@ -348,6 +373,7 @@ static const struct pinctrl_ops zx_pinctrl_ops = {
 	.get_function_name	= zx_pinctrl_get_function_name,
 	.get_pin_muxing		= zx_pinctrl_get_pin_muxing,
 	.pinmux_set		= zx_pinctrl_pinmux_set,
+	.gpio_request_enable	= zx_pinctrl_gpio_request_enable,
 	.set_state		= zx_pinctrl_set_state,
 };
 
