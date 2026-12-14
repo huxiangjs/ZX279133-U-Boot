@@ -23,7 +23,9 @@
  *     must land clear of it — see SPL_DDR_PROPER below)
  *
  * (the two offsets are fixed by tools/assemble_image.py; the SPL simply
- * re-reads both images from NAND)
+ * re-reads both images from NAND.  The NAND env slot at 0x1c0000 is
+ * erase-block aligned so saveenv can erase 0x20000 from it; the BL31 slot
+ * must start at 0x1e0000 to stay clear of that erase.)
  *
  * Then spl_invoke_atf() runs: a v2 bl_params (SPL_ATF_LOAD_IMAGE_V2,
  * matching TF-A v2.x) is built by the stock bl2_plat_get_bl31_params_v2_
@@ -73,10 +75,12 @@ DECLARE_GLOBAL_DATA_PTR;
  *   0x000000  boot0            (128 KiB, loaded by the bootrom)
  *   0x020000  SPL              (loaded by boot0 to 0x88000000)
  *   0x036000  U-Boot proper    (SPL reads it -> DDR 0x89000000)
- *   0x1d8000  NAND environment (32 KiB fixed slot)
+ *   0x1c0000  NAND environment (32 KiB fixed slot, erase-block aligned;
+ *                               saveenv erases 0x20000 from 0x1c0000, so
+ *                               the BL31 slot must start at 0x1e0000)
  *   0x1e0000  BL31             (SPL reads it -> DDR 0x9ff70000)
  * The slots are sized so everything fits in the 2 MiB boot partition:
- * SPL <= 0x16000 (88 KiB), proper <= 0x1a2000 (1.63 MiB), env = 0x8000
+ * SPL <= 0x16000 (88 KiB), proper <= 0x18a000 (1.54 MiB), env = 0x8000
  * (32 KiB), BL31 <= 0x20000 (128 KiB) at the tail.
  */
 #define SPL_NAND_OFF_PROPER	0x036000	/* U-Boot proper */
@@ -84,7 +88,7 @@ DECLARE_GLOBAL_DATA_PTR;
 
 /* Image sizes (must match the assembled image; see assemble_image.py) */
 #define SPL_BL31_SIZE		0x20000	/* 128 KiB slot (actual ~32.1 KiB) */
-#define SPL_PROPER_SIZE		0x160000	/* read ceiling; proper slot [0x36000,0x1d8000), env at 0x1d8000 (actual ~670 KiB) */
+#define SPL_PROPER_SIZE		0x160000	/* read ceiling; proper slot [0x36000,0x1c0000), env at 0x1c0000 (actual ~670 KiB) */
 
 /*
  * DDR destinations (see the boot-chain comment above).

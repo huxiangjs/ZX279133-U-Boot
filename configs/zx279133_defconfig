@@ -148,13 +148,17 @@ CONFIG_CMD_BOOTM=y
 CONFIG_SUPPORT_RAW_INITRD=y
 CONFIG_CMD_FDT=y
 CONFIG_ENV_IS_IN_NAND=y
-# NAND env lives in a fixed 32 KiB slot inside the 2 MiB boot partition
-# ([0x1d8000, 0x1e0000), just before the BL31 slot at the tail).  Keeping
-# it inside the boot partition means flashing bootloader.bin resets the env
-# (slot erased -> built-in defaults apply) and it can no longer collide with
-# the root partition (the old 0x5c00000 sat inside root).
+# NAND env lives in a fixed 32 KiB slot inside the 2 MiB boot partition.
+# The slot is ERASE-BLOCK ALIGNED (erasesize 0x20000): saveenv erases
+# ENV_RANGE (0x8000 by Kconfig default) starting at ENV_OFFSET, and
+# nand_erase_opts() rejects any non-block-aligned offset ("Attempt to erase
+# non block-aligned data").  0x1c0000 = block 14; the slot runs to the BL31
+# slot at 0x1d0000.  Keeping it inside the boot partition means flashing
+# bootloader.bin resets the env (slot erased -> built-in defaults apply) and
+# it can no longer collide with the root partition (the old 0x5c00000 sat
+# inside root).
 CONFIG_ENV_SIZE=0x8000
-CONFIG_ENV_OFFSET=0x1d8000
+CONFIG_ENV_OFFSET=0x1c0000
 CONFIG_MTD=y
 CONFIG_MTD_PARTITIONS=y
 CONFIG_MTD_RAW_NAND=y
