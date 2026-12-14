@@ -9,7 +9,7 @@
  * Boot contract (vendor first stage boot0, reused byte-for-byte):
  *   - boot0 loads the phase-2 image at 0x88000000 and jumps there.  With
  *     the BL31 chain that image is the SPL (CONFIG_SPL_TEXT_BASE); the
- *     SPL then loads BL31 (0x9ff00000) and U-Boot proper (0x89000000, a
+ *     SPL then loads BL31 (0x9ff70000) and U-Boot proper (0x89000000, a
  *     PIE build that links at TEXT_BASE 0), and BL31 enters proper at EL2.
  *   - DDR is 0x80000000 - 0xA0000000 (512 MiB physical; a bit-29 hardware
  *     mirror aliases it at 0xA0000000 - 0xC0000000), already initialized.
@@ -31,8 +31,8 @@
  * set up by the vendor first stage.  board_f.c uses this for gd->ram_base
  * and computes the relocation destination from it: ram_top = base + size =
  * 0xA0000000 (the top of the real DDR window).  Under the BL31 chain
- * CONFIG_SYS_MEM_TOP_HIDE (0x100000) reserves the top 1 MiB for BL31, so
- * proper relocates just below 0x9FF00000.  The bit-29 mirror at
+ * CONFIG_SYS_MEM_TOP_HIDE (0x90000) reserves the top 576 KiB for BL31, so
+ * proper relocates just below 0x9FF70000.  The bit-29 mirror at
  * 0xA0000000 - 0xC0000000 is an alias of the real window, not extra RAM,
  * so it is deliberately NOT used.
  *
@@ -66,5 +66,25 @@
  * no parallel-NAND base on this SoC, so the value is a dummy 0.
  */
 #define CFG_SYS_NAND_BASE		0x00000000
+
+/*
+ * Default environment additions.  ethaddr is the one default-env
+ * variable that has no Kconfig hook of its own (the others —
+ * bootargs / bootcmd / bootdelay / ipaddr / serverip / mtdids /
+ * mtdparts — ride the env_default.h Kconfig hooks in
+ * configs/zx279133_defconfig), so it rides in CFG_EXTRA_ENV_SETTINGS,
+ * which env_default.h appends to the default environment last.
+ *
+ * Only one port is active at a time (the autoport command picks the
+ * linked one and sets ethact).  eth0 (port 4) already carries
+ * local-mac-address = 00:29:47:00:00:32 in the DTS — the same value as
+ * this generic ethaddr — and eth2/eth3/WAN keep their own per-port DTS
+ * MACs (0x34 / 0x35 / 0x33).  The eth uclass resolves each device's MAC
+ * as eth<N>addr (env) > local-mac-address (DTS) > random, and the
+ * generic ethaddr only feeds eth0 (index 0), so a single ethaddr here
+ * is the eth0 default + fallback; the other ports are unaffected.
+ */
+#define CFG_EXTRA_ENV_SETTINGS		\
+	"ethaddr=00:29:47:00:00:32\0"
 
 #endif /* __CONFIG_ZX279133_H */

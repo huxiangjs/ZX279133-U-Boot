@@ -156,7 +156,22 @@ CONFIG_MTD_RAW_NAND=y
 CONFIG_DM_MTD=y
 CONFIG_MTD_SPI_NAND=y
 CONFIG_MTDIDS_DEFAULT="nand0=spi-nand0"
-CONFIG_MTDPARTS_DEFAULT="mtdparts=spi-nand0:262144k@0x0(whole),2048k@0x0(boot),4096k@0x4800000(parameter tags),32768k@0x200000(kernel0),4096k@0x5400000(middleware),8192k@0x4c00000(usercfg),32768k@0x2200000(kernel1),6144k@0x4200000(others),4096k@0x5800000(wlan),2048k@0x5c00000(phoneapp0),30720k@0x6000000(osgi0),98304k@0x9c00000(plugin_data),30720k@0x7e00000(osgi1),2048k@0x5e00000(phoneapp1),4096k@0xfc00000(awifi)"
+CONFIG_MTDPARTS_DEFAULT="mtdparts=spi-nand0:262144k@0x0(whole),2048k@0x0(boot),32768k@0x200000(kernel),1024k@0x2200000(dtb),226304k@0x2300000(root)"
+# Default environment (the built-in fallback used when the NAND env is
+# invalid/empty).  mtdids/mtdparts above are injected by env_default.h;
+# the rest use the idiomatic env_default.h hooks (AUTOBOOT=y and CMDLINE=y
+# are already enabled, ENV_USE_DEFAULT_ENV_TEXT_FILE is off).  ethaddr has
+# no Kconfig hook of its own — it rides in CFG_EXTRA_ENV_SETTINGS in the
+# board header (include/configs/zx279133.h).
+CONFIG_BOOTDELAY=1
+CONFIG_USE_BOOTARGS=y
+CONFIG_BOOTARGS="console=ttyAMA0,115200n8 root=/dev/mtdblock4 rootfstype=ubifs"
+CONFIG_USE_BOOTCOMMAND=y
+CONFIG_BOOTCOMMAND="mtd read kernel 0x88000000; mtd read dtb 0x8A000000; booti 0x88000000 - 0x8A000000"
+CONFIG_USE_IPADDR=y
+CONFIG_IPADDR="192.168.1.1"
+CONFIG_USE_SERVERIP=y
+CONFIG_SERVERIP="192.168.1.2"
 CONFIG_DM_SERIAL=y
 CONFIG_SERIAL=y
 CONFIG_SERIAL_ZX279133=y
@@ -196,10 +211,11 @@ CONFIG_ZX279133_2500B_ETH=y
 # proper (EL2).  The SPL loads BL31 + proper from fixed NAND offsets
 # through the SFC + SPI NAND (arch/arm/mach-zx279133/spl.c), then
 # spl_invoke_atf() enters BL31 with v2 bl_params.  BL31 lives in the
-# top 1 MiB slot of DDR (0x9ff00000, reserved by SYS_MEM_TOP_HIDE); SPL
-# loads proper at 0x89000000 (CONFIG_SYS_LOAD_ADDR, clear of the SPL at
-# 0x88000000) and BL31 enters it there at EL2, after which proper
-# relocates below the BL31 slot.  See the spl.c header comment.
+# top 576 KiB slot of DDR (0x9ff70000, reserved by SYS_MEM_TOP_HIDE and
+# matching the kernel's secmon_reserved window); SPL loads proper at
+# 0x89000000 (CONFIG_SYS_LOAD_ADDR, clear of the SPL at 0x88000000) and
+# BL31 enters it there at EL2, after which proper relocates below the
+# BL31 slot.  See the spl.c header comment.
 # ---------------------------------------------------------------------------
 CONFIG_SPL=y
 CONFIG_SPL_TEXT_BASE=0x88000000
@@ -224,9 +240,12 @@ CONFIG_FIT=y
 CONFIG_SPL_LOAD_FIT=y
 CONFIG_SPL_ATF=y
 CONFIG_SPL_ATF_LOAD_IMAGE_V2=y
-# The top 1 MiB of DDR is reserved for BL31 (the SPL carves it out of
-# gd->ram_top, so proper relocates below 0x9ff00000).
-CONFIG_SYS_MEM_TOP_HIDE=0x100000
+# The top 576 KiB of DDR is reserved for BL31 (the SPL carves it out of
+# gd->ram_top, so proper relocates below 0x9ff70000).  This is the same
+# window the Linux DTS reserves for the EL3 monitor (secmon_reserved:
+# buffer@9ff70000 +0x90000), so kernel and U-Boot agree on where BL31
+# lives and neither side allocates over it.
+CONFIG_SYS_MEM_TOP_HIDE=0x90000
 # SPL console + DM + device tree (the SFC/spinand nodes are fdtgrep'd
 # into spl/dt-spl.dtb via bootph-all)
 CONFIG_SPL_SERIAL=y

@@ -16,8 +16,8 @@
  * beyond the fixed offsets below):
  *
  *   - BL31 (TF-A EL3 monitor + PSCI) at NAND offset 0x36000 ->
- *     DDR 0x9ff00000 (the top 1 MiB slot of DDR, carved out with
- *     CONFIG_SYS_MEM_TOP_HIDE)
+ *     DDR 0x9ff70000 (the top 576 KiB slot of DDR, carved out with
+ *     CONFIG_SYS_MEM_TOP_HIDE; matches the kernel's secmon_reserved)
  *   - U-Boot proper at NAND offset 0x40000 -> DDR 0x89000000
  *     (CONFIG_SYS_LOAD_ADDR; the SPL runs at 0x88000000, so the proper
  *     must land clear of it — see SPL_DDR_PROPER below)
@@ -73,7 +73,7 @@ DECLARE_GLOBAL_DATA_PTR;
  * Layout (see tools/assemble_image.py):
  *   0x000000  boot0            (128 KiB, loaded by the bootrom)
  *   0x020000  SPL              (loaded by boot0 to 0x88000000)
- *   0x036000  BL31             (SPL reads it -> DDR 0x9ff00000)
+ *   0x036000  BL31             (SPL reads it -> DDR 0x9ff70000)
  *   0x040000  U-Boot proper    (SPL reads it -> DDR 0x89000000)
  * The SPL/BL31/proper slots are sized so all three fit in the 2 MiB
  * boot partition: SPL <= 0x16000 (88 KiB), BL31 <= 0xa000 (40 KiB),
@@ -95,11 +95,11 @@ DECLARE_GLOBAL_DATA_PTR;
  * overwrites the SPL's own text/stack and kills it mid-load.  The proper
  * is a PIE (position-independent) image, so it can be entered at any DDR
  * address; 0x89000000 (= CONFIG_SYS_LOAD_ADDR) sits 16 MiB clear of the
- * SPL, far below the BL31 slot (0x9ff00000) and below the proper's own
+ * SPL, far below the BL31 slot (0x9ff70000) and below the proper's own
  * relocation target.  BL31 is handed this address as the BL33 entry pc
  * (see bl2_plat_get_bl31_params_v2() below) and enters it at EL2.
  */
-#define SPL_DDR_BL31		0x9ff00000	/* top 1 MiB slot, MEM_TOP_HIDE */
+#define SPL_DDR_BL31		0x9ff70000	/* top 576 KiB slot, MEM_TOP_HIDE */
 #define SPL_DDR_PROPER		0x89000000	/* PIE proper; clear of SPL @0x88000000 */
 
 /* Custom boot-device marker: the images come from fixed NAND offsets */
