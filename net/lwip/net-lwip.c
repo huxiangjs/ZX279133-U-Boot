@@ -120,41 +120,48 @@ struct netif *net_lwip_get_netif(void)
 	return found;
 }
 
+/*
+ * Read one IPv4 setting (name = "ipaddr", "netmask" or "gatewayip") for a
+ * device.  The per-device variable (e.g. "ipaddr2" for eth2) takes precedence;
+ * when it is not set, fall back to the base variable (e.g. "ipaddr").
+ *
+ * The legacy U-Boot stack -- and the production default environment -- use the
+ * base variables for the active device.  Without this fallback a multi-NIC
+ * board whose active port is not eth0 would come up with no IP here (this
+ * feeds the lwIP netif via net_lwip_new_netif()) and fail to transmit.
+ */
+static void get_udev_ipv4_env(const char *name, int idx, ip4_addr_t *addr)
+{
+	char var[24];
+	char *env = NULL;
+
+	ip4_addr_set_zero(addr);
+
+	if (idx) {
+		snprintf(var, sizeof(var), "%s%d", name, idx);
+		env = env_get(var);
+	}
+
+	if (!env)
+		env = env_get(name);
+
+	if (env)
+		ip4addr_aton(env, addr);
+}
+
 static int get_udev_ipv4_info(struct udevice *dev, ip4_addr_t *ip,
 			      ip4_addr_t *mask, ip4_addr_t *gw)
 {
-	char ipstr[] = "ipaddr\0\0\0";
-	char maskstr[] = "netmask\0\0\0";
-	char gwstr[] = "gatewayip\0\0\0";
 	int idx = dev_seq(dev);
-	char *env;
 
 	if (idx < 0 || idx > 99) {
 		log_err("unexpected idx %d\n", idx);
 		return -1;
 	}
 
-	if (idx) {
-		sprintf(ipstr, "ipaddr%d", idx);
-		sprintf(maskstr, "netmask%d", idx);
-		sprintf(gwstr, "gatewayip%d", idx);
-	}
-
-	ip4_addr_set_zero(ip);
-	ip4_addr_set_zero(mask);
-	ip4_addr_set_zero(gw);
-
-	env = env_get(ipstr);
-	if (env)
-		ip4addr_aton(env, ip);
-
-	env = env_get(maskstr);
-	if (env)
-		ip4addr_aton(env, mask);
-
-	env = env_get(gwstr);
-	if (env)
-		ip4addr_aton(env, gw);
+	get_udev_ipv4_env("ipaddr", idx, ip);
+	get_udev_ipv4_env("netmask", idx, mask);
+	get_udev_ipv4_env("gatewayip", idx, gw);
 
 	return 0;
 }
