@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZX279133 Web Updater</title>
+<style>
+:root{--bg:#0b1220;--card:#151e31;--fg:#e6edf7;--mut:#8ea0b8;--acc:#4cc2ff;
+--ok:#57d364;--warn:#e8b339;--err:#ff6b6b;--line:#2a3a55}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);
+font:15px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:1.3rem;margin:0}
+h2{font-size:1.02rem;margin:0 0 8px}
+.mut{color:var(--mut)}
+.small{font-size:.84rem}
+header{display:flex;justify-content:space-between;align-items:baseline;
+flex-wrap:wrap;gap:4px;padding:6px 0 10px}
+#status{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.84rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+padding:16px;margin:12px 0}
+.prow{display:flex;gap:12px;align-items:center;padding:12px 0;
+border-top:1px solid var(--line);flex-wrap:wrap}
+.prow:first-of-type{border-top:0}
+.pinfo{flex:1 1 230px;min-width:210px}
+.pname{font-weight:600;font-family:ui-monospace,Menlo,Consolas,monospace}
+.pmeta{color:var(--mut);font-size:.78rem;
+font-family:ui-monospace,Menlo,Consolas,monospace}
+.pctl{display:flex;gap:8px;align-items:center;flex:2 1 340px;flex-wrap:wrap}
+input[type=file]{color:var(--mut);font-size:.8rem;max-width:230px}
+input[type=text]{background:#0b1220;border:1px solid var(--line);color:var(--fg);
+border-radius:8px;padding:8px 10px;
+font-family:ui-monospace,Menlo,Consolas,monospace}
+input.bad{border-color:var(--err)}
+button{background:var(--acc);border:0;color:#04121f;font-weight:600;
+border-radius:8px;padding:8px 14px;cursor:pointer;font-size:.9rem}
+button:disabled{opacity:.45;cursor:default}
+button.big{font-size:1.05rem;padding:12px 30px}
+.actions{text-align:center;margin:18px 0}
+.bar{flex:1 1 150px;height:9px;background:#0b1220;border:1px solid var(--line);
+border-radius:6px;overflow:hidden;min-width:130px}
+.bar>i{display:block;height:100%;width:0%;background:var(--acc);
+transition:width .12s linear}
+.bar.indet>i{width:30%;animation:slid 1.2s linear infinite}
+@keyframes slid{from{transform:translateX(-110%)}to{transform:translateX(430%)}}
+.st{flex-basis:100%;font-size:.82rem;
+font-family:ui-monospace,Menlo,Consolas,monospace;min-height:1.25em;
+word-break:break-all}
+.st.ok{color:var(--ok)}.st.err{color:var(--err)}.st.warn{color:var(--warn)}
+.danger{color:var(--warn);font-size:.78rem;margin-top:2px}
+.badge{display:inline-block;background:#3a2c10;color:var(--warn);
+border:1px solid #6b5316;border-radius:6px;padding:0 6px;font-size:.7rem;
+margin-left:6px;vertical-align:middle}
+#overlay{position:fixed;inset:0;background:rgba(4,10,20,.92);display:flex;
+align-items:center;justify-content:center;flex-direction:column;gap:12px;
+z-index:9;text-align:center;padding:20px}
+#overlay[hidden]{display:none}
+.spin{width:36px;height:36px;border:3px solid var(--line);
+border-top-color:var(--acc);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#cd{max-width:420px}
+label.mac{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media (max-width:560px){input[type=file]{max-width:100%}
+.pctl{flex-basis:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>ZX279133 Web Updater</h1>
+<div id="status" class="mut">connecting&hellip;</div>
+</header>
+
+<section class="card">
+<h2>MTD partitions</h2>
+<p class="mut small">Choose a file for each partition you want to flash,
+then press <b>Upload &amp; Reboot</b> below. Every chosen partition is
+written in turn (whole &rarr; boot &rarr; kernel &rarr; dtb &rarr; root) and
+the board reboots once, after the last one. Data streams block-by-block into
+the flash while each file uploads, so each progress bar is also that flash's
+progress.</p>
+<div id="parts"><p class="mut">Loading partitions&hellip;</p></div>
+</section>
+
+<section class="card">
+<h2>MAC address (ethaddr) <span class="mut small">(optional)</span></h2>
+<label class="mac">
+<input type="text" id="ethaddr" spellcheck="false" size="17"
+placeholder="00:29:47:00:00:32" autocomplete="off">
+</label>
+<p id="macerr" class="danger" hidden></p>
+<p class="mut small" style="margin-bottom:0">If you change it, the new MAC is
+saved to the environment during the update and takes effect on the next boot.
+Leave it as-is to keep the current one.</p>
+</section>
+
+<div class="actions">
+<button id="go" class="big">Upload &amp; Reboot</button>
+<p class="mut small" style="margin:8px 0 0">Flashes every selected partition
+in turn and reboots into the new image. The board comes back on its own web
+interface.</p>
+</div>
+</div>
+
+<div id="overlay" hidden>
+<div class="spin"></div>
+<div><b>Rebooting&hellip;</b></div>
+<div id="cd" class="mut small"></div>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const DANGER = { whole: 1, boot: 1 };
+let state = null;
+let busy = false;
+
+function fmt(n) {
+  if (n >= 1048576) return (n / 1048576).toFixed(n % 1048576 ? 1 : 0) + " MiB";
+  if (n >= 1024) return Math.round(n / 1024) + " KiB";
+  return n + " B";
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+                  .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function setBusy(v) {
+  busy = v;
+  $("#go").disabled = v;
+  document.querySelectorAll("input[type=file]").forEach(fi => { fi.disabled = v; });
+}
+
+function partSize(name) {
+  if (!state || !state.partitions) return 0;
+  const p = state.partitions.find(x => x.name === name);
+  return p ? p.size : 0;
+}
+
+async function loadState() {
+  try {
+    const r = await fetch("/api/state?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state = await r.json();
+    renderParts();
+    if (state.ethaddr && !$("#ethaddr").value) $("#ethaddr").value = state.ethaddr;
+    macCheck();
+    $("#status").textContent =
+      state.ipaddr + " \u00b7 ethaddr " + (state.ethaddr || "(unset)");
+  } catch (e) {
+    $("#status").textContent = "board not reachable";
+    $("#parts").innerHTML =
+      "<p class='st err'>Could not reach the board API \u2014 is httpd running?</p>";
+  }
+}
+
+function renderParts() {
+  const box = $("#parts");
+  box.innerHTML = "";
+  if (!state.partitions || !state.partitions.length) {
+    box.innerHTML = "<p class='st warn'>No MTD partitions found " +
+                    "(check the mtdparts environment).</p>";
+    return;
+  }
+  for (const p of state.partitions) {
+    const row = document.createElement("div");
+    row.className = "prow";
+    const danger = DANGER[p.name] === 1;
+    row.innerHTML =
+      "<div class='pinfo'><span class='pname'>" + esc(p.name) + "</span>" +
+      (danger ? "<span class='badge'>DANGER</span>" : "") +
+      "<div class='pmeta'>" + fmt(p.size) + " @ 0x" + p.offset.toString(16) +
+      " &middot; erase " + fmt(p.erasesize) + "</div>" +
+      (danger ? "<div class='danger'>&#9888; Overwrites the bootloader " +
+               "region \u2014 bricking risk.</div>" : "") +
+      "</div>" +
+      "<div class='pctl'>" +
+      "<input type='file' data-file='" + esc(p.name) + "'>" +
+      "<div class='bar'><i></i></div>" +
+      "<div class='st'></div></div>";
+    box.appendChild(row);
+    row.querySelector("input[type=file]").onchange = () => checkSize(p, row);
+  }
+  setBusy(false);
+}
+
+function checkSize(p, row) {
+  const f = row.querySelector("input[type=file]").files[0];
+  const st = row.querySelector(".st");
+  st.className = "st";
+  st.textContent = "";
+  if (!f) return;
+  if (f.size > p.size) {
+    st.className = "st err";
+    st.textContent = "file (" + fmt(f.size) + ") is larger than the " +
+                     "partition (" + fmt(p.size) + ")";
+  } else if (f.size === 0) {
+    st.className = "st warn";
+    st.textContent = "empty file";
+  }
+}
+
+function findAllSelected() {
+  const out = [];
+  document.querySelectorAll(".prow").forEach(row => {
+    const fi = row.querySelector("input[type=file]");
+    if (fi && fi.files && fi.files.length)
+      out.push({ row: row, file: fi.files[0], name: fi.dataset.file });
+  });
+  return out;
+}
+
+const MAC_RE = /^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$/;
+
+/* live format check: empty = keep current (valid), otherwise it must be
+ * six colon-separated hex pairs.  Returns false + shows the hint when bad. */
+function macCheck() {
+  const v = $("#ethaddr").value.trim();
+  const bad = v !== "" && !MAC_RE.test(v);
+  $("#ethaddr").classList.toggle("bad", bad);
+  const e = $("#macerr");
+  e.hidden = !bad;
+  if (bad)
+    e.textContent = "Invalid format — expected six hex pairs, " +
+                    "e.g. 00:29:47:00:00:32.";
+  return !bad;
+}
+$("#ethaddr").addEventListener("input", macCheck);
+
+function changedMac() {
+  const mac = $("#ethaddr").value.trim();
+  if (mac && state && state.ethaddr && mac !== state.ethaddr) return mac;
+  return null;
+}
+
+function showReboot() {
+  $("#overlay").hidden = false;
+  let n = 15;
+  const cd = $("#cd");
+  const render = () => {
+    cd.textContent = "The board is restarting into the new image. " +
+                     "This page reloads in " + n + " s.";
+  };
+  render();
+  const t = setInterval(() => {
+    n--;
+    if (n <= 0) { clearInterval(t); location.reload(); return; }
+    render();
+  }, 1000);
+}
+
+/*
+ * Flash one partition.  Returns a Promise that resolves with the parsed
+ * reply once the board confirms the write, and rejects (after painting
+ * the row's error) on any failure.  reboot=1 is passed only for the last
+ * partition of a multi-flash run, so the board resets exactly once, after
+ * everything has landed; the ethaddr rides on that same last request (the
+ * board applies it while writing), so the MAC is applied exactly once.
+ */
+function uploadOne(sel, reboot, mac) {
+  return new Promise((resolve, reject) => {
+    const barc = sel.row.querySelector(".bar");
+    const bar = sel.row.querySelector(".bar > i");
+    const st = sel.row.querySelector(".st");
+
+    /* no inline width: the .indet class below owns the bar until the
+       board answers (an inline width here would override the indet CSS
+       and freeze the animation at zero) */
+    bar.style.width = "";
+    barc.classList.add("indet");
+    st.className = "st";
+    st.textContent = "sending \u2026";
+
+    let url = "/upload/" + encodeURIComponent(sel.name) +
+              "?reboot=" + (reboot ? 1 : 0);
+    if (reboot && mac) url += "&ethaddr=" + encodeURIComponent(mac);
+
+    /*
+     * Board-side progress: while this upload connection is busy the board
+     * serves /api/state over a probe connection carrying the live flashed
+     * counter; poll it every 500 ms and drive THIS row's bar from it
+     * (matching on upload.name, so only the partition being flashed moves
+     * during a multi-partition run).  Until the first valid poll the bar
+     * shows an indeterminate sliding animation, so it is never frozen.
+     */
+    let finished = false;
+    const poll = setInterval(() => {
+      fetch("/api/state?t=" + Date.now(), { cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null))
+        .then(j => {
+          if (finished || !j || !j.upload || j.upload.name !== sel.name)
+            return;
+          const pct = Math.min(100,
+              100 * j.upload.flashed / (j.upload.total || 1));
+          /* keep the indeterminate animation until the board has actually
+             committed something - a partition smaller than one erase block
+             finishes before the first block lands, and a 0% bar would look
+             frozen rather than "working" */
+          if (pct <= 0) return;
+          barc.classList.remove("indet");
+          bar.style.width = pct.toFixed(1) + "%";
+          st.textContent = "board received " + fmt(j.upload.flashed) +
+                           " of " + fmt(j.upload.total) + " \u2026";
+        })
+        .catch(() => {});
+    }, 500);
+    const stopPoll = () => {
+      finished = true;
+      clearInterval(poll);
+      barc.classList.remove("indet");
+    };
+    const fail = msg => {
+      stopPoll();
+      st.className = "st err";
+      st.textContent = msg;
+      reject(new Error(msg));
+    };
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onload = () => {
+      st.textContent = "upload sent \u2014 the board is receiving " +
+                       "and flashing\u2026";
+    };
+    xhr.onload = () => {
+      stopPoll();
+      let info = null;
+      try { info = JSON.parse(xhr.responseText); } catch (e) {}
+      if (xhr.status === 200 && info && info.ok) {
+        bar.style.width = "100%";
+        st.className = "st";
+        st.textContent = "flashed " + fmt(info.written || sel.file.size) +
+                         " \u2713";
+        resolve(info);
+      } else {
+        fail("failed (HTTP " + xhr.status + ")" +
+             (info && info.error ? ": " + info.error : ""));
+      }
+    };
+    xhr.onerror = () => fail("network error \u2014 the connection dropped");
+    xhr.onabort = () => fail("upload aborted");
+    xhr.send(sel.file);
+  });
+}
+
+/*
+ * Flash every selected partition in turn (display order: whole, boot,
+ * kernel, dtb, root).  All but the last go up with reboot=0; the last one
+ * carries reboot=1 (and the ethaddr), so the board writes everything first
+ * and resets exactly once, at the end.  If any partition fails the run
+ * stops there - the board has not reset, so it is still on the old image
+ * and the user can fix and retry.
+ */
+async function startUpload(sels) {
+  setBusy(true);
+  const mac = changedMac();
+  const last = sels.length - 1;
+  for (let i = 0; i <= last; i++) {
+    try {
+      await uploadOne(sels[i], i === last, mac);
+    } catch (e) {
+      /* this row already shows the error; leave the board alone */
+      setBusy(false);
+      return;
+    }
+  }
+  setBusy(false);
+  showReboot();
+}
+
+function startApply(mac) {
+  const btn = $("#go");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Applying\u2026";
+  fetch("/api/apply", { method: "POST", body: mac, cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); showReboot(); })
+    .catch(e => {
+      btn.disabled = false;
+      btn.textContent = old;
+      alert("Failed to apply the MAC address: " + e.message);
+    });
+}
+
+$("#go").onclick = () => {
+  if (busy) return;
+  if (!macCheck()) { $("#ethaddr").focus(); return; }
+  const sels = findAllSelected();
+  const mac = changedMac();
+  if (sels.length) {
+    /* every chosen file must fit its partition */
+    for (const sel of sels) {
+      const size = partSize(sel.name);
+      if (size && sel.file.size > size) {
+        alert("The file (" + fmt(sel.file.size) + ") is larger than the '" +
+              sel.name + "' partition (" + fmt(size) + ").");
+        return;
+      }
+    }
+    /* whole/boot hold the bootloader region - flashing erases and
+       overwrites it and a wrong image can brick the board, so warn
+       first, listing every dangerous partition in this run; ordinary
+       partitions flash without a prompt */
+    const dangers = sels.filter(s => DANGER[s.name] === 1).map(s => s.name);
+    if (dangers.length &&
+        !confirm("The '" + dangers.join("', '") + "' partition" +
+                 (dangers.length > 1 ? "s" : "") + " hold" +
+                 (dangers.length > 1 ? "" : "s") + " the bootloader " +
+                 "region.\n\nFlashing erases and overwrites it - a wrong " +
+                 "image can brick the board.\n\nContinue?")) {
+      return;
+    }
+    startUpload(sels);
+  } else if (mac) {
+    startApply(mac);
+  } else {
+    alert("Choose a file for a partition first \u2014 or change the MAC " +
+          "address to apply it without uploading.");
+  }
+};
+
+loadState();
+</script>
+</body>
+</html>

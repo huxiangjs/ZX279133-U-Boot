@@ -2297,6 +2297,19 @@ config CMD_WGET
 	  wget is a simple command to download kernel, or other files,
 	  from a http server over TCP.
 
+config CMD_HTTPD
+	bool "httpd"
+	depends on NET_LWIP
+	select PROT_TCP_LWIP
+	select SSCANF
+	help
+	  httpd is a minimal HTTP server for board web updates.  It serves
+	  a built-in web UI (MTD partition file upload with streaming
+	  erase+write, and an ethaddr change with saveenv+reboot) over TCP
+	  port 80 using the lwIP raw TCP API.
+
+	  Point a browser at http://<board-ip>/ after setting ipaddr.
+
 config WGET_HTTPS
 	bool "wget https"
 	depends on CMD_WGET

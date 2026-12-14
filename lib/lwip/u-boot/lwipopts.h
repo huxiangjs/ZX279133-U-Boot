@@ -65,6 +65,12 @@
 #define MEM_ALIGNMENT                   8
 
 #define MEMP_NUM_TCP_SEG                16
+/* The stock 5 is too small for the httpd web updater: the server closes
+ * connections actively, so every served page load leaves a TIME_WAIT pcb
+ * behind, and the upload progress probe needs a pcb of its own while the
+ * upload connection is busy.  MEMP_MEM_MALLOC makes the extra entries
+ * malloc-backed, so a dozen costs nothing. */
+#define MEMP_NUM_TCP_PCB                12
 
 /* IP fragmentation parameters for TFTP reassembly */
 #define IP_FRAG_MTU_USABLE              1480
@@ -175,7 +181,10 @@
 #define LWIP_DISABLE_MEMP_SANITY_CHECKS 1
 
 #define LWIP_SOCKET                     0
-#define SO_REUSE                        0
+/* Enable the SO_REUSEADDR option mechanism.  Inert unless a pcb
+ * explicitly sets SOF_REUSEADDR (e.g. the httpd listen pcb, to survive
+ * TIME_WAIT pcbs of actively-closed connections on restart). */
+#define SO_REUSE                        1
 
 #define LWIP_STATS                      0
 
