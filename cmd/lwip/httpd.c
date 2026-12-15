@@ -1227,6 +1227,7 @@ static int do_httpd(struct cmd_tbl *cmdtp, int flag, int argc,
 	srv.udev = eth_get_dev();
 	if (!srv.udev) {
 		log_err("error: no active ethernet device (set ethact)\n");
+		net_lwip_eth_stop();
 		return CMD_RET_FAILURE;
 	}
 
@@ -1234,8 +1235,10 @@ static int do_httpd(struct cmd_tbl *cmdtp, int flag, int argc,
 	mtd_probe_devices();
 
 	srv.netif = net_lwip_new_netif(srv.udev);
-	if (!srv.netif)
+	if (!srv.netif) {
+		net_lwip_eth_stop();
 		return CMD_RET_FAILURE;
+	}
 
 	pcb = tcp_new();
 	if (!pcb) {
@@ -1301,6 +1304,15 @@ static int do_httpd(struct cmd_tbl *cmdtp, int flag, int argc,
 
 out_netif:
 	net_lwip_remove_netif(srv.netif);
+	/*
+	 * Release the eth start counter (net_lwip_eth_start/stop are a
+	 * refcount pair).  Without the stop the counter stays at 1 and
+	 * every later net command's net_lwip_eth_start() early-returns,
+	 * skipping eth_set_current() — so 'ethact' changes made after an
+	 * httpd run are silently ignored and the command keeps using the
+	 * device httpd picked.
+	 */
+	net_lwip_eth_stop();
 
 	return CMD_RET_SUCCESS;
 }
