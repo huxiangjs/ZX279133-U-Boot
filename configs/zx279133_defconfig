@@ -176,7 +176,35 @@ CONFIG_BOOTDELAY=1
 CONFIG_USE_BOOTARGS=y
 CONFIG_BOOTARGS="console=ttyAMA0,115200n8 root=/dev/mtdblock4 rootfstype=ubifs"
 CONFIG_USE_BOOTCOMMAND=y
-CONFIG_BOOTCOMMAND="mtd read kernel 0x88000000; mtd read dtb 0x8A000000; booti 0x88000000 - 0x8A000000"
+# Reset-key web recovery + boot-failure recovery — pure hush env logic,
+# no code.  The decision tree is split into readable env vars (user
+# request — the monolithic one-liner bootcmd was too long):
+#
+#   bootcmd:      if run keystate; then run recoverycmd; else run normalcmd; fi
+#   keystate:     gpio input 0 0            (the reset-key read)
+#   recoverycmd:  echo ...; autoport; httpd (the web recovery)
+#   normalcmd:    mtd read kernel; mtd read dtb; booti ... || autoport; httpd
+#
+# keystate/recoverycmd/normalcmd have no Kconfig hooks, so they ride in
+# CFG_EXTRA_ENV_SETTINGS (include/configs/zx279133.h).  "run" propagates
+# the sub-command exit status (common/cli.c do_run — board-proven) and
+# "gpio input" returns the pin value (cmd/gpio.c legacy): reset key HELD
+# (gpio0.0 = pad p0-14, active-low, 0 = success) -> run recoverycmd;
+# idle (1) -> run normalcmd, whose "|| autoport; httpd" tail is the
+# boot-failure recovery (booti returns non-zero on a bad image —
+# board-proven).  Ctrl+C on the recovery httpd ends bootcmd -> prompt
+# (nothing after it to fall through to); the whole tree is
+# self-contained, so saveenv during a recovery session can only persist
+# the correct scripts.
+#
+# No shell variables: a "$" in a Kconfig string cannot survive the
+# .config -> config_auto.h -> C-string chain cleanly (a backslash-
+# escaped dollar makes GCC warn; a doubled dollar hush expands to the
+# shell PID).  The conditional syntax needs the hush shell
+# (CONFIG_HUSH_PARSER); without it U-Boot falls back to the simple
+# parser, which cannot run scripts.
+CONFIG_HUSH_PARSER=y
+CONFIG_BOOTCOMMAND="if run keystate; then run recoverycmd; else run normalcmd; fi"
 # ipaddr/serverip used to ride here via CONFIG_USE_IPADDR /
 # CONFIG_USE_SERVERIP, but those Kconfig symbols live inside net/
 # Kconfig's "if NET_LEGACY" block — invisible since the lwIP switch

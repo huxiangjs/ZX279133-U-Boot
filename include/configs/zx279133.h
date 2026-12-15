@@ -96,12 +96,29 @@
  * need ipaddr from the default env (the reset-key recovery boot runs
  * "autoport; httpd" with no chance to setenv first).
  */
+/*
+ * Boot-flow scripts ride in CFG_EXTRA_ENV_SETTINGS too (user-requested
+ * split — the monolithic bootcmd one-liner was too long to read).
+ * bootcmd (CONFIG_BOOTCOMMAND) is just:
+ *     if run keystate; then run recoverycmd; else run normalcmd; fi
+ * "run" propagates the sub-command's exit status (common/cli.c do_run)
+ * and "gpio input" returns the reset-key pin value (pad p0-14,
+ * active-low), so: key held (0 = success) -> recoverycmd (autoport +
+ * httpd web recovery); idle (1) -> normalcmd (the kernel boot, whose
+ * "|| autoport; httpd" tail is the boot-failure recovery).  These
+ * three have no Kconfig hooks, so they ride here like the MACs.
+ * (Note: the explanatory comment lives ABOVE the macro — a multi-line
+ * comment between continued string literals truncates the #define.)
+ */
 #define CFG_EXTRA_ENV_SETTINGS		\
 	"ethaddr=00:29:47:00:00:32\0"	\
 	"eth1addr=00:29:47:00:00:33\0"	\
 	"eth2addr=00:29:47:00:00:34\0"	\
 	"eth3addr=00:29:47:00:00:35\0"	\
 	"ipaddr=192.168.1.1\0"		\
-	"serverip=192.168.1.2\0"
+	"serverip=192.168.1.2\0"	\
+	"keystate=gpio input 0 0\0"			\
+	"recoverycmd=echo \"reset key held: web recovery mode\"; autoport; httpd\0"	\
+	"normalcmd=mtd read kernel 0x88000000; mtd read dtb 0x8A000000; booti 0x88000000 - 0x8A000000 || autoport; httpd\0"
 
 #endif /* __CONFIG_ZX279133_H */
