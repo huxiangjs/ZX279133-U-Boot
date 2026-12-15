@@ -82,11 +82,26 @@
  * uclass (eth_post_probe) reads eth<N>addr from the environment for
  * each port.  Only one port is active at a time (the autoport
  * command picks the linked one and sets ethact).
+ *
+ * ipaddr/serverip live here for the same reason, one level deeper:
+ * the production env (cfc6efd2) set them via CONFIG_USE_IPADDR /
+ * CONFIG_USE_SERVERIP, but those Kconfig symbols live inside net/
+ * Kconfig's "if NET_LEGACY" block — when the network stack moved to
+ * lwIP (dca213f3, CONFIG_NET_LWIP) they became invisible and Kconfig
+ * silently dropped the defconfig entries, so the env_default.h hooks
+ * (#ifdef CONFIG_USE_IPADDR) stopped firing and the default env lost
+ * ipaddr/serverip (the lwIP section of net/Kconfig has no equivalent
+ * hooks).  CFG_EXTRA_ENV_SETTINGS has no Kconfig dependency, so the
+ * values ride here — the httpd web updater and any manual net command
+ * need ipaddr from the default env (the reset-key recovery boot runs
+ * "autoport; httpd" with no chance to setenv first).
  */
 #define CFG_EXTRA_ENV_SETTINGS		\
 	"ethaddr=00:29:47:00:00:32\0"	\
 	"eth1addr=00:29:47:00:00:33\0"	\
 	"eth2addr=00:29:47:00:00:34\0"	\
-	"eth3addr=00:29:47:00:00:35\0"
+	"eth3addr=00:29:47:00:00:35\0"	\
+	"ipaddr=192.168.1.1\0"		\
+	"serverip=192.168.1.2\0"
 
 #endif /* __CONFIG_ZX279133_H */

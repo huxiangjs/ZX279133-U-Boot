@@ -177,10 +177,12 @@ CONFIG_USE_BOOTARGS=y
 CONFIG_BOOTARGS="console=ttyAMA0,115200n8 root=/dev/mtdblock4 rootfstype=ubifs"
 CONFIG_USE_BOOTCOMMAND=y
 CONFIG_BOOTCOMMAND="mtd read kernel 0x88000000; mtd read dtb 0x8A000000; booti 0x88000000 - 0x8A000000"
-CONFIG_USE_IPADDR=y
-CONFIG_IPADDR="192.168.1.1"
-CONFIG_USE_SERVERIP=y
-CONFIG_SERVERIP="192.168.1.2"
+# ipaddr/serverip used to ride here via CONFIG_USE_IPADDR /
+# CONFIG_USE_SERVERIP, but those Kconfig symbols live inside net/
+# Kconfig's "if NET_LEGACY" block — invisible since the lwIP switch
+# (dca213f3), so Kconfig silently dropped these entries and the default
+# env lost the two vars.  They now ride in CFG_EXTRA_ENV_SETTINGS in
+# the board header (no Kconfig dependency).
 CONFIG_DM_SERIAL=y
 CONFIG_SERIAL=y
 CONFIG_SERIAL_ZX279133=y
