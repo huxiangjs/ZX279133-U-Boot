@@ -85,6 +85,7 @@
 #include <linux/bitops.h>
 #include "zx279133_ppu_mcode.h"
 #include "zx279133_eth.h"
+#include "zx279133_2500b.h"
 
 /* ------------------------------------------------------------------- */
 /* debug instrumentation (set to 0 for the release build)              */
@@ -3182,9 +3183,10 @@ static int zx_gephy_get_link(struct zx_gephy_eth_priv *priv)
  * and a pure read has no side effects across the poll rounds.  0xffff
  * (bus floating / PHY not answering) is rejected as no-link.
  *
- * The 2.5G WAN port carries no 'zxic,mac-id' property and is skipped
- * by the scan -- its bring-up (serdes + external PHY + egress arming)
- * is manual ('zx2500b up').
+ * The 2.5G WAN port carries no 'zxic,mac-id' property, so the GE scan
+ * skips it; when no GEPHY port is cabled the scan falls back to the WAN
+ * port via zx2500b_wan_link_up() (its serdes/PHY bring-up + a real-time
+ * link read — the link is not a cheap register read like the GEPHY one).
  */
 static int zx_gephy_autoport_select(void)
 {
@@ -3239,18 +3241,50 @@ static int zx_gephy_autoport_select(void)
 			mdelay(ZX_AUTOPORT_POLL_MS);
 	}
 
+	/*
+	 * No built-in GEPHY port is cabled — fall back to the 2.5G WAN
+	 * port.  Its line link only exists after the serdes/PHY bring-up
+	 * (unlike the GEPHY ports' cheap MDIO register read), so the WAN
+	 * driver does the check; its bring-up is idempotent, so the port
+	 * still works normally for the net loop that follows.  This makes
+	 * 'autoport' pick the 2.5G port when that is the cabled one,
+	 * without a manual 'setenv ethact eth1'.
+	 */
 	if (!sel_dev) {
-		printf("zx279133-eth: autoport: no link up within %d ms, "
-		       "keeping default\n",
-		       (ZX_AUTOPORT_ROUNDS - 1) * ZX_AUTOPORT_POLL_MS);
+		uclass_first_device_check(UCLASS_ETH, &dev);
+		while (dev) {
+			if (dev_read_u32_default(dev, "zxic,mac-id",
+						 -1) < 0) {
+				int link = zx2500b_wan_link_up();
+
+				if (link == 1) {
+					sel_dev = dev;
+					sel_gephy = -1;	/* not a GEPHY */
+					sel_speed = 2500;
+					sel_duplex = 1;	/* 2500BASE-X FDX */
+				}
+				break;		/* exactly one WAN device */
+			}
+			uclass_next_device_check(&dev);
+		}
+	}
+
+	if (!sel_dev) {
+		printf("zx279133-eth: autoport: no link up on the GE or "
+		       "2.5G WAN ports, keeping default\n");
 		return -ENOLINK;
 	}
 
 	sprintf(name, "eth%d", dev_seq(sel_dev));
 	env_set("ethact", name);
-	printf("zx279133-eth: autoport: %s (gephy 0x%02x) link up %dM %s"
-	       " -> ethact\n", name, sel_gephy, sel_speed,
-	       sel_duplex ? "FDX" : "HDX");
+	if (sel_gephy >= 0)
+		printf("zx279133-eth: autoport: %s (gephy 0x%02x) link up"
+		       " %dM %s -> ethact\n", name, sel_gephy, sel_speed,
+		       sel_duplex ? "FDX" : "HDX");
+	else
+		printf("zx279133-eth: autoport: %s (2.5G WAN) link up %dM"
+		       " %s -> ethact\n", name, sel_speed,
+		       sel_duplex ? "FDX" : "HDX");
 	return 0;
 }
 
@@ -3267,10 +3301,11 @@ static int do_autoport(struct cmd_tbl *cmdtp, int flag, int argc,
 }
 
 U_BOOT_CMD(autoport, 1, 1, do_autoport,
-	   "select the cabled built-in GEPHY port automatically",
+	   "select the cabled network port automatically",
 	   "autoport - scan the built-in GEPHY ports for the first\n"
-	   "    link-up and set it as 'ethact'; run once after a cable\n"
-	   "    change, before ping/tftp/dhcp (WAN is manual: zx2500b up)\n");
+	   "    link-up and set it as 'ethact'; if none is cabled, the\n"
+	   "    2.5G WAN port is checked too (serdes bring-up + link\n"
+	   "    read).  Run once after a cable change, before ping/tftp/dhcp.\n");
 
 /* ------------------------------------------------------------------- */
 /* IDM data plane                                                      */

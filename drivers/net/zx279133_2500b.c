@@ -43,6 +43,7 @@
 #include <string.h>
 #include <zx279133_board.h>
 #include "zx279133_eth.h"
+#include "zx279133_2500b.h"
 
 /* --------------------------------------------------------------------- */
 /* block bases                                                           */
@@ -3324,6 +3325,40 @@ static int zx2500b_eth_probe(struct udevice *dev)
 		return ret;
 
 	return 0;
+}
+
+/*
+ * Bring up the 2.5G WAN port and report its line-link state (see the
+ * header for the contract).  Used by the GE driver's autoport command
+ * as the no-GEPHY-link fallback: the WAN link only exists after the
+ * serdes/PHY bring-up, so this driver — which owns that sequence — does
+ * the check and hands the result back.  bring_up() is idempotent (the
+ * global zx2500b_up guard), so a later eth start / 'zx2500b up' / net
+ * loop on this port is unaffected; the egress arming and the CDR re-lock
+ * wait stay in zx2500b_eth_start(), where they belong (TX-side).
+ */
+int zx2500b_wan_link_up(void)
+{
+	int ret;
+	int physr;
+
+	ret = zx2500b_bring_up(false);
+	if (ret)
+		return ret;
+
+	/*
+	 * The RTL8221B init inside bring_up() already polled PHYSR until
+	 * the link bit set; re-read it here to hand the settled state to
+	 * the caller (the init's copy is a local, not exported).
+	 */
+	physr = zx2500b_mdio_c45_read(ZX2500B_8221B_MDIO_BUS,
+				      ZX2500B_8221B_PHY,
+				      ZX2500B_MMD_VEND2,
+				      ZX8221B_VEND2_PHYSR);
+	if (physr < 0)
+		return physr;
+
+	return (physr & ZX8221B_PHYSR_LINK) ? 1 : 0;
 }
 
 static int zx2500b_eth_start(struct udevice *dev)
