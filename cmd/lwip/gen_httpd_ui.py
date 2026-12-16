@@ -51,6 +51,7 @@ out.append(" * switches on automatically once its file is picked: with it on the
 out.append(" * whole partition is erased (the blocks past the uploaded file too)")
 out.append(" * - a re-flashed UBI partition requires this.  Unchecked erases only")
 out.append(" * the blocks the file covers.")
+out.append(" * A × button beside each file picker removes the chosen file again.")
 out.append(" *")
 out.append(" * Endpoints (see cmd/lwip/httpd.c):")
 out.append(" *")

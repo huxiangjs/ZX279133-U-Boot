@@ -40,6 +40,9 @@ button{background:var(--acc);border:0;color:#04121f;font-weight:600;
 border-radius:8px;padding:8px 14px;cursor:pointer;font-size:.9rem}
 button:disabled{opacity:.45;cursor:default}
 button.big{font-size:1.05rem;padding:12px 30px}
+.clr{background:transparent;border:1px solid var(--line);color:var(--mut);
+padding:6px 10px;font-size:.9rem;line-height:1}
+.clr:not(:disabled):hover{border-color:var(--err);color:var(--err)}
 .actions{text-align:center;margin:18px 0}
 .bar{flex:1 1 150px;height:9px;background:#0b1220;border:1px solid var(--line);
 border-radius:6px;overflow:hidden;min-width:130px}
@@ -87,7 +90,8 @@ automatically once you pick its file: with it on, the <i>whole</i> partition
 is erased (not just the blocks your file covers) &mdash; a re-flashed UBI
 partition requires this, because leftover old blocks break the new image.
 Switch it off to erase only the file's blocks (the rest of the partition
-keeps its old data).</p>
+keeps its old data). The &#215; button beside a picker removes that
+partition's chosen file again.</p>
 <div id="parts"><p class="mut">Loading partitions&hellip;</p></div>
 </section>
 
@@ -140,6 +144,7 @@ function setBusy(v) {
   $("#go").disabled = v;
   document.querySelectorAll("input[type=file], input[data-erase]")
     .forEach(el => { el.disabled = v; });
+  document.querySelectorAll(".prow").forEach(syncClearBtn);
 }
 
 function partSize(name) {
@@ -187,6 +192,8 @@ function renderParts() {
       "</div>" +
       "<div class='pctl'>" +
       "<input type='file' data-file='" + esc(p.name) + "'>" +
+      "<button type='button' class='clr' data-clear='" + esc(p.name) +
+      "' disabled title='remove the chosen file'>&#215;</button>" +
       "<label class='chk' title='erase the whole partition, not just the " +
       "file blocks (required for UBI)'><input type='checkbox' " +
       "data-erase='" + esc(p.name) + "'> full erase</label>" +
@@ -194,9 +201,15 @@ function renderParts() {
       "<div class='st'></div></div>";
     box.appendChild(row);
     const fileInput = row.querySelector("input[type=file]");
+    const clrBtn = row.querySelector("button[data-clear]");
     fileInput.onchange = () => {
       checkSize(p, row);
       syncEraseBox(row, fileInput);
+      syncClearBtn(row);
+    };
+    clrBtn.onclick = () => {
+      fileInput.value = "";
+      fileInput.dispatchEvent(new Event("change"));
     };
   }
   setBusy(false);
@@ -227,6 +240,15 @@ function syncEraseBox(row, fileInput) {
   const chk = row.querySelector("input[data-erase]");
   if (chk)
     chk.checked = !!fileInput.files.length;
+}
+
+/* The × button only acts while its row has a file chosen (and never
+ * during a flash run): enabled <=> files.length && !busy. */
+function syncClearBtn(row) {
+  const fi = row.querySelector("input[type=file]");
+  const btn = row.querySelector("button[data-clear]");
+  if (btn)
+    btn.disabled = busy || !fi.files.length;
 }
 
 function findAllSelected() {
