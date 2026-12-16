@@ -165,7 +165,7 @@ CONFIG_MTD_RAW_NAND=y
 CONFIG_DM_MTD=y
 CONFIG_MTD_SPI_NAND=y
 CONFIG_MTDIDS_DEFAULT="nand0=spi-nand0"
-CONFIG_MTDPARTS_DEFAULT="mtdparts=spi-nand0:262144k@0x0(whole),2048k@0x0(boot),32768k@0x200000(kernel),1024k@0x2200000(dtb),226304k@0x2300000(root)"
+CONFIG_MTDPARTS_DEFAULT="mtdparts=spi-nand0:262144k@0x0(whole),2048k@0x0(boot),32768k@0x200000(kernel),1024k@0x2200000(dtb),226304k@0x2300000(ubi)"
 # Default environment (the built-in fallback used when the NAND env is
 # invalid/empty).  mtdids/mtdparts above are injected by env_default.h;
 # the rest use the idiomatic env_default.h hooks (AUTOBOOT=y and CMDLINE=y
@@ -174,7 +174,7 @@ CONFIG_MTDPARTS_DEFAULT="mtdparts=spi-nand0:262144k@0x0(whole),2048k@0x0(boot),3
 # board header (include/configs/zx279133.h).
 CONFIG_BOOTDELAY=1
 CONFIG_USE_BOOTARGS=y
-CONFIG_BOOTARGS="console=ttyAMA0,115200n8 root=/dev/mtdblock4 rootfstype=ubifs"
+CONFIG_BOOTARGS="console=ttyAMA0,115200n8 rw root=ubi0:rootfs rootfstype=ubifs ubi.mtd=ubi"
 CONFIG_USE_BOOTCOMMAND=y
 # Reset-key web recovery + boot-failure recovery — pure hush env logic,
 # no code.  The decision tree is split into readable env vars (user
