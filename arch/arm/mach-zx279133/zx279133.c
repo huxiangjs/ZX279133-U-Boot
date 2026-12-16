@@ -324,9 +324,9 @@ int board_late_init(void)
  *    the "mtdparts=" parameter name (defconfig CONFIG_MTDPARTS_DEFAULT includes
  *    the prefix and env_default.h prepends another), so appending it verbatim
  *    yields a well-formed "mtdparts=<spec>" parameter for the kernel's
- *    cmdlinepart parser (CONFIG_MTD_CMDLINE_PARTS).  The mtd-id here is U-Boot's
- *    "spi-nand0"; the kernel names its SPI-NAND MTD "spi0.0", so the kernel
- *    side must align the mtd-id for cmdlinepart to match.
+ *    cmdlinepart parser (CONFIG_MTD_CMDLINE_PARTS).  The mtd-id is "spi-nand0"
+ *    on both sides — the kernel names its SPI-NAND MTD "spi-nand0" too (board-
+ *    verified /proc/mtd), so the cmdlinepart mtd-id matches.
  *  - ethaddr: the base MAC only (eth1/2/3addr are deliberately not passed).
  *
  * Done via the board_fdt_chosen_bootargs hook (fdt_chosen -> /chosen/bootargs)
