@@ -33,6 +33,9 @@ input[type=text]{background:#0b1220;border:1px solid var(--line);color:var(--fg)
 border-radius:8px;padding:8px 10px;
 font-family:ui-monospace,Menlo,Consolas,monospace}
 input.bad{border-color:var(--err)}
+.chk{display:flex;gap:6px;align-items:center;color:var(--mut);
+font-size:.8rem;cursor:pointer;user-select:none;white-space:nowrap}
+.chk input{accent-color:var(--acc);width:15px;height:15px;cursor:pointer}
 button{background:var(--acc);border:0;color:#04121f;font-weight:600;
 border-radius:8px;padding:8px 14px;cursor:pointer;font-size:.9rem}
 button:disabled{opacity:.45;cursor:default}
@@ -76,10 +79,15 @@ label.mac{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 <h2>MTD partitions</h2>
 <p class="mut small">Choose a file for each partition you want to flash,
 then press <b>Upload &amp; Reboot</b> below. Every chosen partition is
-written in turn (whole &rarr; boot &rarr; kernel &rarr; dtb &rarr; root) and
+written in turn (whole &rarr; boot &rarr; kernel &rarr; dtb &rarr; ubi) and
 the board reboots once, after the last one. Data streams block-by-block into
 the flash while each file uploads, so each progress bar is also that flash's
-progress.</p>
+progress. Each partition has a <b>full erase</b> checkbox that switches on
+automatically once you pick its file: with it on, the <i>whole</i> partition
+is erased (not just the blocks your file covers) &mdash; a re-flashed UBI
+partition requires this, because leftover old blocks break the new image.
+Switch it off to erase only the file's blocks (the rest of the partition
+keeps its old data).</p>
 <div id="parts"><p class="mut">Loading partitions&hellip;</p></div>
 </section>
 
@@ -130,7 +138,8 @@ function esc(s) {
 function setBusy(v) {
   busy = v;
   $("#go").disabled = v;
-  document.querySelectorAll("input[type=file]").forEach(fi => { fi.disabled = v; });
+  document.querySelectorAll("input[type=file], input[data-erase]")
+    .forEach(el => { el.disabled = v; });
 }
 
 function partSize(name) {
@@ -178,10 +187,17 @@ function renderParts() {
       "</div>" +
       "<div class='pctl'>" +
       "<input type='file' data-file='" + esc(p.name) + "'>" +
+      "<label class='chk' title='erase the whole partition, not just the " +
+      "file blocks (required for UBI)'><input type='checkbox' " +
+      "data-erase='" + esc(p.name) + "'> full erase</label>" +
       "<div class='bar'><i></i></div>" +
       "<div class='st'></div></div>";
     box.appendChild(row);
-    row.querySelector("input[type=file]").onchange = () => checkSize(p, row);
+    const fileInput = row.querySelector("input[type=file]");
+    fileInput.onchange = () => {
+      checkSize(p, row);
+      syncEraseBox(row, fileInput);
+    };
   }
   setBusy(false);
 }
@@ -200,6 +216,17 @@ function checkSize(p, row) {
     st.className = "st warn";
     st.textContent = "empty file";
   }
+}
+
+/* Keep the full-erase checkbox in step with the file picker: checked while
+ * a file is chosen (the safe default when flashing), unchecked with no file
+ * -- so the page never looks like it is about to wipe every partition up
+ * front.  A manual toggle in between is respected until the next file
+ * change. */
+function syncEraseBox(row, fileInput) {
+  const chk = row.querySelector("input[data-erase]");
+  if (chk)
+    chk.checked = !!fileInput.files.length;
 }
 
 function findAllSelected() {
@@ -251,6 +278,13 @@ function showReboot() {
   }, 1000);
 }
 
+/* the row's full-erase checkbox state; a missing checkbox (should not
+ * happen) defaults to checked = the safe full-erase behaviour */
+function eraseChecked(sel) {
+  const chk = sel.row.querySelector("input[data-erase]");
+  return !chk || chk.checked;
+}
+
 /*
  * Flash one partition.  Returns a Promise that resolves with the parsed
  * reply once the board confirms the write, and rejects (after painting
@@ -274,7 +308,8 @@ function uploadOne(sel, reboot, mac) {
     st.textContent = "sending \u2026";
 
     let url = "/upload/" + encodeURIComponent(sel.name) +
-              "?reboot=" + (reboot ? 1 : 0);
+              "?reboot=" + (reboot ? 1 : 0) +
+              "&erase=" + (eraseChecked(sel) ? "full" : "part");
     if (reboot && mac) url += "&ethaddr=" + encodeURIComponent(mac);
 
     /*
@@ -410,7 +445,9 @@ $("#go").onclick = () => {
                  (dangers.length > 1 ? "s" : "") + " hold" +
                  (dangers.length > 1 ? "" : "s") + " the bootloader " +
                  "region.\n\nFlashing erases and overwrites it - a wrong " +
-                 "image can brick the board.\n\nContinue?")) {
+                 "image can brick the board.\n\nWith full erase checked " +
+                 "(the default) the ENTIRE partition is wiped, not just " +
+                 "the blocks the file covers.\n\nContinue?")) {
       return;
     }
     startUpload(sels);

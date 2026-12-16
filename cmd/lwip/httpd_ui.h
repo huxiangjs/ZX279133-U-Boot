@@ -12,18 +12,27 @@
  * readable.
  *
  * The page flashes every selected partition in turn (whole, boot,
- * kernel, dtb, root) and reboots the board exactly once, after the
+ * kernel, dtb, ubi) and reboots the board exactly once, after the
  * last one; a failed partition stops the run without resetting, so
  * the board stays on its old image and the user can retry.
+ *
+ * Each partition row carries a "full erase" checkbox that
+ * switches on automatically once its file is picked: with it on the
+ * whole partition is erased (the blocks past the uploaded file too)
+ * - a re-flashed UBI partition requires this.  Unchecked erases only
+ * the blocks the file covers.
  *
  * Endpoints (see cmd/lwip/httpd.c):
  *
  *   GET  /api/state        -> JSON {ethaddr, ipaddr, partitions:[...]}
- *   POST /upload/<part>?reboot=1[&ethaddr=<mac>]
+ *   POST /upload/<part>?reboot=1[&ethaddr=<mac>][&erase=full|part]
  *                           -> raw file body, streamed to the partition;
- *                              with reboot=1 the board applies the
- *                              (optional) new MAC, saves the env and
- *                              resets once the file is fully written
+ *                              erase=full (the default) erases the
+ *                              whole partition, erase=part only the
+ *                              file's blocks; with reboot=1 the board
+ *                              applies the (optional) new MAC, saves
+ *                              the env and resets once the file is
+ *                              fully written
  *   POST /api/apply        -> raw MAC body; saves env and reboots
  *                              (the no-file "apply MAC only" path)
  */
@@ -67,6 +76,9 @@ static const char httpd_ui_html[] =
 "border-radius:8px;padding:8px 10px;\n"
 "font-family:ui-monospace,Menlo,Consolas,monospace}\n"
 "input.bad{border-color:var(--err)}\n"
+".chk{display:flex;gap:6px;align-items:center;color:var(--mut);\n"
+"font-size:.8rem;cursor:pointer;user-select:none;white-space:nowrap}\n"
+".chk input{accent-color:var(--acc);width:15px;height:15px;cursor:pointer}\n"
 "button{background:var(--acc);border:0;color:#04121f;font-weight:600;\n"
 "border-radius:8px;padding:8px 14px;cursor:pointer;font-size:.9rem}\n"
 "button:disabled{opacity:.45;cursor:default}\n"
@@ -110,10 +122,15 @@ static const char httpd_ui_html[] =
 "<h2>MTD partitions</h2>\n"
 "<p class=\"mut small\">Choose a file for each partition you want to flash,\n"
 "then press <b>Upload &amp; Reboot</b> below. Every chosen partition is\n"
-"written in turn (whole &rarr; boot &rarr; kernel &rarr; dtb &rarr; root) and\n"
+"written in turn (whole &rarr; boot &rarr; kernel &rarr; dtb &rarr; ubi) and\n"
 "the board reboots once, after the last one. Data streams block-by-block into\n"
 "the flash while each file uploads, so each progress bar is also that flash's\n"
-"progress.</p>\n"
+"progress. Each partition has a <b>full erase</b> checkbox that switches on\n"
+"automatically once you pick its file: with it on, the <i>whole</i> partition\n"
+"is erased (not just the blocks your file covers) &mdash; a re-flashed UBI\n"
+"partition requires this, because leftover old blocks break the new image.\n"
+"Switch it off to erase only the file's blocks (the rest of the partition\n"
+"keeps its old data).</p>\n"
 "<div id=\"parts\"><p class=\"mut\">Loading partitions&hellip;</p></div>\n"
 "</section>\n"
 "\n"
@@ -164,7 +181,8 @@ static const char httpd_ui_html[] =
 "function setBusy(v) {\n"
 "  busy = v;\n"
 "  $(\"#go\").disabled = v;\n"
-"  document.querySelectorAll(\"input[type=file]\").forEach(fi => { fi.disabled = v; });\n"
+"  document.querySelectorAll(\"input[type=file], input[data-erase]\")\n"
+"    .forEach(el => { el.disabled = v; });\n"
 "}\n"
 "\n"
 "function partSize(name) {\n"
@@ -212,10 +230,17 @@ static const char httpd_ui_html[] =
 "      \"</div>\" +\n"
 "      \"<div class='pctl'>\" +\n"
 "      \"<input type='file' data-file='\" + esc(p.name) + \"'>\" +\n"
+"      \"<label class='chk' title='erase the whole partition, not just the \" +\n"
+"      \"file blocks (required for UBI)'><input type='checkbox' \" +\n"
+"      \"data-erase='\" + esc(p.name) + \"'> full erase</label>\" +\n"
 "      \"<div class='bar'><i></i></div>\" +\n"
 "      \"<div class='st'></div></div>\";\n"
 "    box.appendChild(row);\n"
-"    row.querySelector(\"input[type=file]\").onchange = () => checkSize(p, row);\n"
+"    const fileInput = row.querySelector(\"input[type=file]\");\n"
+"    fileInput.onchange = () => {\n"
+"      checkSize(p, row);\n"
+"      syncEraseBox(row, fileInput);\n"
+"    };\n"
 "  }\n"
 "  setBusy(false);\n"
 "}\n"
@@ -234,6 +259,17 @@ static const char httpd_ui_html[] =
 "    st.className = \"st warn\";\n"
 "    st.textContent = \"empty file\";\n"
 "  }\n"
+"}\n"
+"\n"
+"/* Keep the full-erase checkbox in step with the file picker: checked while\n"
+" * a file is chosen (the safe default when flashing), unchecked with no file\n"
+" * -- so the page never looks like it is about to wipe every partition up\n"
+" * front.  A manual toggle in between is respected until the next file\n"
+" * change. */\n"
+"function syncEraseBox(row, fileInput) {\n"
+"  const chk = row.querySelector(\"input[data-erase]\");\n"
+"  if (chk)\n"
+"    chk.checked = !!fileInput.files.length;\n"
 "}\n"
 "\n"
 "function findAllSelected() {\n"
@@ -285,6 +321,13 @@ static const char httpd_ui_html[] =
 "  }, 1000);\n"
 "}\n"
 "\n"
+"/* the row's full-erase checkbox state; a missing checkbox (should not\n"
+" * happen) defaults to checked = the safe full-erase behaviour */\n"
+"function eraseChecked(sel) {\n"
+"  const chk = sel.row.querySelector(\"input[data-erase]\");\n"
+"  return !chk || chk.checked;\n"
+"}\n"
+"\n"
 "/*\n"
 " * Flash one partition.  Returns a Promise that resolves with the parsed\n"
 " * reply once the board confirms the write, and rejects (after painting\n"
@@ -308,7 +351,8 @@ static const char httpd_ui_html[] =
 "    st.textContent = \"sending \\u2026\";\n"
 "\n"
 "    let url = \"/upload/\" + encodeURIComponent(sel.name) +\n"
-"              \"?reboot=\" + (reboot ? 1 : 0);\n"
+"              \"?reboot=\" + (reboot ? 1 : 0) +\n"
+"              \"&erase=\" + (eraseChecked(sel) ? \"full\" : \"part\");\n"
 "    if (reboot && mac) url += \"&ethaddr=\" + encodeURIComponent(mac);\n"
 "\n"
 "    /*\n"
@@ -444,7 +488,9 @@ static const char httpd_ui_html[] =
 "                 (dangers.length > 1 ? \"s\" : \"\") + \" hold\" +\n"
 "                 (dangers.length > 1 ? \"\" : \"s\") + \" the bootloader \" +\n"
 "                 \"region.\\n\\nFlashing erases and overwrites it - a wrong \" +\n"
-"                 \"image can brick the board.\\n\\nContinue?\")) {\n"
+"                 \"image can brick the board.\\n\\nWith full erase checked \" +\n"
+"                 \"(the default) the ENTIRE partition is wiped, not just \" +\n"
+"                 \"the blocks the file covers.\\n\\nContinue?\")) {\n"
 "      return;\n"
 "    }\n"
 "    startUpload(sels);\n"

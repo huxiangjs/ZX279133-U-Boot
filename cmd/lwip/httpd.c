@@ -7,13 +7,22 @@
  *
  *   GET  /               the web UI (cmd/lwip/httpd_ui.h)
  *   GET  /api/state      JSON: ethaddr, ipaddr, MTD partition list
- *   POST /upload/<name>  raw body, streamed into partition <name>
+ *   POST /upload/<name>  raw body, streamed into partition <name>;
+ *                   ?erase=full|part (default full): full erases the
+ *                   WHOLE partition -- the blocks past the uploaded
+ *                   file too -- which a re-flashed UBI partition
+ *                   requires (leftover old PEBs break the new image's
+ *                   attach); part erases only the blocks the file
+ *                   covers and leaves the partition tail untouched
  *   POST /api/apply      raw body (new MAC): env_set + saveenv + reboot
  *
  * Uploads stream: the erase-block staging buffer is erased+written to
  * the flash as the file arrives, so the browser's upload progress is
  * also the flash progress and the server needs no big RAM window (the
- * malloc pool cannot stage a 32 MiB kernel anyway).
+ * malloc pool cannot stage a 32 MiB kernel anyway).  In full-erase
+ * mode the blocks past the file's end are erased right after the
+ * body lands, so the whole partition is erased exactly once either
+ * way (covered blocks erase+write, tail blocks erase).
  *
  * The server runs inside the U-Boot command loop and pumps lwIP with
  * net_lwip_rx() like the other lwIP commands (tftpboot etc.).  It
@@ -23,7 +32,9 @@
  * away, anything else is refused with a RST.
  *
  * Limitations (by design):
- *   - bad blocks abort the upload with an error (no remapping);
+ *   - bad blocks abort the upload with an error (no remapping); the
+ *     full-erase tail skips them with a warning (they hold no data
+ *     and UBI tolerates them natively);
  *   - uploading to "whole"/"boot" overwrites the bootloader region
  *     (bricking risk) - the UI badges those partitions DANGER;
  *   - no auth, no TLS: this is a recovery/update tool for a wired LAN.
@@ -97,6 +108,8 @@ struct httpd_conn {
 	char *buf;		/* erase-block staging buffer */
 	u32 buflen;		/* bytes currently staged */
 	bool do_reboot;		/* ?reboot=1: reset once the upload is done */
+	bool full_erase;	/* ?erase= (default): erase the WHOLE partition,
+				 * not just the blocks the file covers */
 	char new_mac[24];	/* ?ethaddr=: apply+save before rebooting */
 
 	/* apply (HTTPD_ACT_APPLY): the new MAC text */
@@ -187,6 +200,7 @@ static void httpd_cleanup_conn(void)
 	conn.flashed = 0;
 	conn.buflen = 0;
 	conn.do_reboot = false;
+	conn.full_erase = true;
 	conn.new_mac[0] = '\0';
 	conn.maclen = 0;
 }
@@ -334,6 +348,50 @@ static bool httpd_name_valid(const char *name)
 	return true;
 }
 
+/*
+ * Erase the blocks of the partition the uploaded file does NOT cover
+ * (?erase=full mode): the staged flush above already erased+written
+ * every block the file's bytes touch, so erasing from the first block
+ * boundary past the file's end to the partition end leaves the whole
+ * partition erased exactly once.  A re-flashed UBI partition requires
+ * this - leftover old PEBs (with their image_seq counters) break the
+ * attach of the newly flashed image.
+ *
+ * Bad blocks in the tail are skipped with a warning: they hold no
+ * data (the file's blocks are what matter) and UBI tolerates them
+ * natively, so they must not fail an upload whose file already landed.
+ */
+static int httpd_erase_remainder(void)
+{
+	struct erase_info ei = {
+		.mtd = conn.mtd,
+		.len = conn.mtd->erasesize,
+	};
+	u64 es = conn.mtd->erasesize;
+	u64 off = (conn.part_off + es - 1) & ~(es - 1);	/* align up */
+	u64 milestone = HTTPD_PROGRESS_STEP;
+
+	for (; off < conn.mtd->size; off += es) {
+		if (mtd_block_isbad(conn.mtd, off)) {
+			printf("httpd: '%s': bad block at 0x%llx, skipped\n",
+			       conn.uri + 8, off);
+			continue;
+		}
+
+		ei.addr = off;
+		if (mtd_erase(conn.mtd, &ei))
+			return -EIO;
+
+		if (off >= milestone) {
+			printf("httpd: '%s' %llu MiB erased (full erase)\n",
+			       conn.uri + 8, off >> 20);
+			milestone += HTTPD_PROGRESS_STEP;
+		}
+	}
+
+	return 0;
+}
+
 /* strict "xx:xx:xx:xx:xx:xx" form check */
 static bool httpd_mac_valid(const char *s)
 {
@@ -461,13 +519,31 @@ static void httpd_upload_start(const char *name)
 	 * MAC is rejected here, before the buffer is allocated and before
 	 * any byte is written, so a bad MAC can never cost a partition
 	 * overwrite (the reply path used to validate only after the whole
-	 * file had been flashed). */
+	 * file had been flashed).
+	 *
+	 * ?erase=full|part picks the erase scope; full (also the default
+	 * when the parameter is absent, and what the UI checks) erases
+	 * the whole partition -- the blocks past the file too -- which a
+	 * re-flashed UBI partition requires.  An unknown value is
+	 * rejected here, before any byte is written. */
 	{
 		char val[8];
 
 		if (httpd_query_get(conn.query, "reboot", val, sizeof(val)) &&
 		    val[0] == '1')
 			conn.do_reboot = true;
+		conn.full_erase = true;
+		if (httpd_query_get(conn.query, "erase", val, sizeof(val))) {
+			if (!strcmp(val, "full")) {
+				conn.full_erase = true;
+			} else if (!strcmp(val, "part")) {
+				conn.full_erase = false;
+			} else {
+				put_mtd_device(mtd);
+				httpd_json_error(400, "invalid erase mode");
+				return;
+			}
+		}
 		httpd_query_get(conn.query, "ethaddr", conn.new_mac,
 				sizeof(conn.new_mac));
 		if (conn.new_mac[0] && !httpd_mac_valid(conn.new_mac)) {
@@ -490,8 +566,9 @@ static void httpd_upload_start(const char *name)
 		return;
 	}
 
-	printf("httpd: uploading '%s' (%llu bytes) to partition '%s'\n",
-	       conn.uri + 8, conn.clen, name);
+	printf("httpd: uploading '%s' (%llu bytes) to partition '%s' (%s erase)\n",
+	       conn.uri + 8, conn.clen, name,
+	       conn.full_erase ? "full" : "partial");
 	conn.stage = HTTPD_ST_BODY;
 }
 
@@ -767,6 +844,18 @@ static void httpd_body_feed(const char *src, u32 len)
 						 "flash erase/write failed");
 				return;
 			}
+
+			/* full-erase mode: the file has landed; erase the
+			 * partition blocks past its end before answering */
+			if (conn.full_erase) {
+				ret = httpd_erase_remainder();
+				if (ret) {
+					httpd_json_error(500,
+							 "full-erase remainder failed");
+					return;
+				}
+			}
+
 			printf("httpd: '%s' done: %llu bytes written\n",
 			       conn.uri + 8, conn.flashed);
 
